@@ -277,10 +277,51 @@ fn mtls_hub_requests_certs_and_route_gates_the_bare_client() {
         &dir,
         "hub.db",
     );
+    let result = tls_card(&hub.addr, &ca, Some(&client));
     assert!(
-        tls_card(&hub.addr, &ca, Some(&client)).is_err(),
-        "the deny-list must drop the listed identity"
+        result.is_err(),
+        "the deny-list must drop the listed identity: {result:?}"
     );
+}
+
+/// The handshake-level deny gate must refuse a denied serial on EVERY
+/// fresh connection — an intermittent admission would let a revoked
+/// certificate re-establish service, so the gate is hammered across
+/// many handshakes instead of sampled once.
+#[test]
+fn denied_serial_is_dropped_on_every_handshake() {
+    let pki_dir = scratch_dir("pki-stress");
+    let (ca, cert, key, client, serial) = write_pki(&pki_dir);
+    let ca_s = ca.to_str().unwrap().to_string();
+    let cert_s = cert.to_str().unwrap().to_string();
+    let key_s = key.to_str().unwrap().to_string();
+
+    let dir = scratch_dir("mtls-denied-stress");
+    let deny_path = dir.join("revoked.txt");
+    std::fs::write(&deny_path, format!("{serial}\n")).unwrap();
+    let hub = spawn_hub(
+        &[
+            "--tls-cert",
+            &cert_s,
+            "--tls-key",
+            &key_s,
+            "--tls-ca",
+            &ca_s,
+            "--revoke-list",
+            deny_path.to_str().unwrap(),
+        ],
+        &dir,
+        "hub.db",
+    );
+
+    for attempt in 0..25 {
+        let result = tls_card(&hub.addr, &ca, Some(&client));
+        assert!(
+            result.is_err(),
+            "denied serial admitted on handshake {attempt}: {result:?}"
+        );
+    }
+    drop(hub);
 }
 
 /// Revocation bites an ESTABLISHED connection: the deny gate is
