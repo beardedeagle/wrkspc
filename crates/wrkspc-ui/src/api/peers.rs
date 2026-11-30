@@ -19,8 +19,8 @@ pub(crate) async fn list_peers(
 #[derive(serde::Deserialize)]
 pub(crate) struct PatchPeerBody {
     /// The new display alias. Absent = untouched; explicit `null` =
-    /// CLEAR (UI-09 — Serde's default `Option<Option<_>>` collapses
-    /// null into "absent", which made clearing impossible); a value =
+    /// CLEAR: Serde's default `Option<Option<_>>` collapses
+    /// null into "absent", which made clearing impossible; a value =
     /// set.
     #[serde(default, deserialize_with = "deserialize_alias_patch")]
     alias: Option<Option<String>>,
@@ -45,7 +45,8 @@ where
 /// # Errors
 ///
 /// Returns 400 for invalid bodies, unknown statuses, or an attempt to
-/// eject the operator peer; 404 for unknown peers.
+/// eject the operator peer; 404 for unknown peers; 409 when a
+/// hub-connected node tries to write the hub-owned alias.
 pub(crate) async fn patch_peer(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -57,7 +58,7 @@ pub(crate) async fn patch_peer(
             Json(json!({ "error": "nothing to change" })),
         ));
     }
-    // VALIDATE EVERYTHING BEFORE ANY WRITE (UI-10): a bad status must
+    // VALIDATE EVERYTHING BEFORE ANY WRITE: a bad status must
     // never leave a partial alias mutation committed, and a missing
     // target is 404 — never a 200 with no effect.
     let status = match body.status.as_deref() {
@@ -76,7 +77,7 @@ pub(crate) async fn patch_peer(
         ));
     }
     // The alias value is validated up front too (missing = untouched,
-    // explicit null = CLEAR, value = set — UI-09 distinguishes them).
+    // explicit null = CLEAR, value = set).
     let alias_value = match &body.alias {
         None => None, // field absent: no alias change
         Some(Some(alias)) => {
@@ -106,7 +107,7 @@ pub(crate) async fn patch_peer(
     if let Some(alias) = alias_value {
         // A hub-connected node mirrors hub-owned alias state: the next
         // authoritative snapshot would silently overwrite this write
-        // (UI-08), so it is refused loudly instead of reporting
+        // so it is refused loudly instead of reporting
         // success for state that cannot persist.
         if !state.hub_role && state.hub_connected {
             return Err((
@@ -147,7 +148,7 @@ pub(crate) async fn patch_peer(
         // status change: bans add the peer's serial, restores remove
         // only that peer's revocation reason — a shared host
         // certificate stays denied while any peer remains banned, and
-        // the set can never diverge from the store (H-11). The
+        // the set can never diverge from the store. The
         // `--revoke-list` floor is preserved: store re-syncs add to
         // it, never replace it.
         if let Some(deny) = &state.deny {
@@ -156,15 +157,21 @@ pub(crate) async fn patch_peer(
                     let mut set: std::collections::HashSet<String> =
                         deny.floor.iter().cloned().collect();
                     set.extend(serials);
-                    // The set is rebuilt in full below, so recovering a
-                    // poisoned guard is safe: any partially-mutated
-                    // content is replaced wholesale.
-                    let mut live = deny
-                        .live
-                        .write()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
-                    live.clear();
-                    live.extend(set);
+                    // Whole-value assignment: the finished set is built
+                    // off-lock above, then swapped in ONE step, so no
+                    // code that could panic runs under the write lock
+                    // and no partially-mutated content can ever exist.
+                    {
+                        let mut live = deny
+                            .live
+                            .write()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        *live = set;
+                    }
+                    // Self-healing: the re-sync clears a poisoned flag,
+                    // so deny-all (the fail-closed read) ends with the
+                    // next operator action instead of a restart.
+                    deny.live.clear_poison();
                 }
                 Err(error) => {
                     tracing::warn!(%error, "deny-set re-sync failed; the live set may lag the store");
@@ -176,15 +183,14 @@ pub(crate) async fn patch_peer(
     Ok(Json(json!(entry)))
 }
 
-/// `DELETE /api/peers/{id}` — forget an ejected peer: the cohort entry
+/// `DELETE /api/peers/{id}` — forget a peer: the cohort entry
 /// disappears (roster row deleted) while message history, the audit
 /// trail, and certificate revocations are preserved. Forgotten peers
 /// are refused re-enrolment until explicitly restored.
 ///
 /// # Errors
 ///
-/// Returns 400 for the operator peer or a peer that is not ejected
-/// (booted or banned); 404 for unknown peers.
+/// Returns 400 for the operator peer; 404 for unknown peers.
 pub(crate) async fn forget_peer(
     State(state): State<AppState>,
     Path(id): Path<String>,

@@ -1,8 +1,8 @@
 -- Guidance claims: an attempt claims its guidance atomically before the
--- prompt is assembled (C3). Two concurrent turns in the same conversation
+-- prompt is assembled. Two concurrent turns in the same conversation
 -- therefore cannot both ride the same guidance; the claimed rows are
 -- released when the attempt does not resolve successfully, so guidance
--- never vanishes into a dead driver (E09).
+-- never vanishes into a dead driver.
 ALTER TABLE guidance ADD COLUMN claimed_attempt TEXT;
 
 CREATE INDEX idx_guidance_pending

@@ -28,6 +28,7 @@ fn hub_delivery_row(task_id: &str) -> TaskRow {
                     "recipient_class": "harness",
                     "content": "hello from the hub",
                     "execution_requested": true,
+                    "guidance": [],
                 },
             },
         })
@@ -44,7 +45,7 @@ async fn delivery_is_mirrored_dispatched_and_acked() {
         .ensure_peer("codex", "codex", "harness")
         .await
         .unwrap();
-    // The sender is pre-enrolled under the pilot marker: the mirror
+    // The sender is pre-enrolled under the local marker: the mirror
     // must replay the hub's real host assignment instead of leaving
     // the stale projection.
     store
@@ -321,7 +322,7 @@ async fn gated_delivery_never_mirrors_or_acks() {
     assert!(acked.is_empty(), "a gated delivery is never acked");
 }
 
-/// H-2: a co-hosted echo — a message this node propagated upward
+/// A co-hosted echo — a message this node propagated upward
 /// returning as a hub delivery — maps back onto the ORIGINAL local
 /// row: no second message, no second execution intent.
 #[tokio::test]
@@ -390,6 +391,7 @@ async fn cohosted_echo_maps_back_to_the_original_local_message() {
                     "recipient_class": "harness",
                     "content": "hello agy",
                     "execution_requested": true,
+                    "guidance": [],
                 },
             },
         })

@@ -167,7 +167,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }} # zizmor: ignore[unsound-ternary]
           # github.sha anchors the release to the exact commit the
-          # packaged binaries were built from (T11).
+          # packaged binaries were built from.
           RELEASE_SHA: ${{ github.sha }}
         run: just release-publish
 

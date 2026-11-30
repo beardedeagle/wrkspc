@@ -1,27 +1,78 @@
 //! Conversation creation, enrolment, and membership.
 
 use super::Store;
-use crate::error::Result;
+use crate::error::{Result, StoreError};
+use crate::store::SYSTEM_MAX_ROOM_RECIPIENTS;
 use chrono::Utc;
 use sqlx::Row;
 use uuid::Uuid;
 
 impl Store {
-    /// Creates a conversation and enrols `members` in it.
+    /// Creates a conversation and enrols `members` in it. The room's
+    /// recipient cap defaults to the system ceiling
+    /// ([`crate::store::SYSTEM_MAX_ROOM_RECIPIENTS`]); use
+    /// [`create_conversation_with_cap`](Store::create_conversation_with_cap)
+    /// to choose a tighter value at creation.
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::Db`](StoreError::Db) on failure.
+    /// Returns [`StoreError::NotFound`] when a member peer does not
+    /// exist (a typed error instead of a raw FK violation), and
+    /// [`crate::error::StoreError::Db`] on failure.
     pub async fn create_conversation(&self, members: &[&str]) -> Result<String> {
+        self.create_conversation_with_cap(members, SYSTEM_MAX_ROOM_RECIPIENTS as u32)
+            .await
+    }
+
+    /// Creates a conversation with an explicit recipient cap: the
+    /// largest number of distinct recipients any single post in the
+    /// room may target (an explicit directed list or the implied
+    /// whole-room fan-out). The cap must lie in `1..=` the system
+    /// ceiling ([`crate::store::SYSTEM_MAX_ROOM_RECIPIENTS`]); anything
+    /// else is refused as [`StoreError::InvalidRecipientCap`].
+    pub async fn create_conversation_with_cap(
+        &self,
+        members: &[&str],
+        max_recipients: u32,
+    ) -> Result<String> {
+        let ceiling = SYSTEM_MAX_ROOM_RECIPIENTS as u32;
+        if !(1..=ceiling).contains(&max_recipients) {
+            return Err(StoreError::InvalidRecipientCap {
+                cap: max_recipients,
+                max: ceiling,
+            });
+        }
         let id = Uuid::new_v4().to_string();
         let now = Utc::now().to_rfc3339();
         let mut tx = self.pool.begin().await?;
-        sqlx::query("INSERT INTO conversations (id, created_at) VALUES (?, ?)")
+        // Set semantics: a duplicate input member must not hit the
+        // membership primary key, and an unknown member is refused up
+        // front as a typed NotFound.
+        let mut unique: Vec<&str> = Vec::with_capacity(members.len());
+        for member in members {
+            if !unique.contains(member) {
+                unique.push(member);
+            }
+        }
+        for member in &unique {
+            let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM peers WHERE id = ?")
+                .bind(member)
+                .fetch_optional(&mut *tx)
+                .await?;
+            if exists.is_none() {
+                return Err(StoreError::NotFound {
+                    entity: "peer",
+                    id: (*member).to_string(),
+                });
+            }
+        }
+        sqlx::query("INSERT INTO conversations (id, created_at, max_recipients) VALUES (?, ?, ?)")
             .bind(&id)
             .bind(&now)
+            .bind(max_recipients)
             .execute(&mut *tx)
             .await?;
-        for member in members {
+        for member in &unique {
             sqlx::query(
                 "INSERT INTO conversation_members (conversation_id, peer_id, role, joined_at)
                  VALUES (?, ?, 'member', ?)",
@@ -43,11 +94,9 @@ impl Store {
     ///
     /// Membership on an EXISTING room is never re-granted here: the hub
     /// snapshot is the authority, and a stale queued delivery must not
-    /// re-enrol a peer the operator removed (H-12). Only the
+    /// re-enrol a peer the operator removed. Only the
     /// authoritative mirror ([`Store::mirror_conversations`]) and local
     /// creation add members.
-    ///
-    /// # Arguments
     ///
     /// * `conversation_id` — the conversation id to ensure (the hub id
     ///   when mirroring).
@@ -60,7 +109,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::Db`](StoreError::Db) on failure.
+    /// Returns [`crate::error::StoreError::Db`] on failure.
     pub async fn ensure_conversation(
         &self,
         conversation_id: &str,
@@ -68,17 +117,19 @@ impl Store {
     ) -> Result<bool> {
         let now = Utc::now().to_rfc3339();
         let mut tx = self.pool.begin().await?;
-        let row = sqlx::query("SELECT 1 FROM conversations WHERE id = ?")
-            .bind(conversation_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-        let created = row.is_none();
-        if created {
-            sqlx::query("INSERT INTO conversations (id, created_at) VALUES (?, ?)")
+        // INSERT OR IGNORE is the race-free form of the existence
+        // check: two concurrent ensures for one id both execute the
+        // insert, SQLite serializes them, and exactly one row is
+        // affected — the loser sees rows_affected()==0 and never
+        // touches membership (the hub snapshot is the authority).
+        let result =
+            sqlx::query("INSERT OR IGNORE INTO conversations (id, created_at) VALUES (?, ?)")
                 .bind(conversation_id)
                 .bind(&now)
                 .execute(&mut *tx)
                 .await?;
+        let created = result.rows_affected() == 1;
+        if created {
             for member in members {
                 sqlx::query(
                     "INSERT OR IGNORE INTO conversation_members (conversation_id, peer_id, role, joined_at)
@@ -96,13 +147,11 @@ impl Store {
     }
     /// Lists the peer ids currently enrolled in a conversation.
     ///
-    /// # Arguments
-    ///
     /// * `conversation_id` — the conversation to query.
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::Db`](StoreError::Db) on failure.
+    /// Returns [`crate::error::StoreError::Db`] on failure.
     pub async fn conversation_members(&self, conversation_id: &str) -> Result<Vec<String>> {
         let rows = sqlx::query(
             "SELECT peer_id FROM conversation_members WHERE conversation_id = ? ORDER BY joined_at",
@@ -122,15 +171,13 @@ impl Store {
     /// interrupted mid-flight. The `operator` member can never be removed
     /// (a conversation without its moderator has no one to arbitrate).
     ///
-    /// # Arguments
-    ///
     /// * `conversation_id` — the conversation to modify.
     /// * `peer_id` — the member to remove.
     /// * `actor` — who performed the removal (moderation provenance).
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::NotFound`](StoreError::NotFound) when the
+    /// Returns [`crate::error::StoreError::NotFound`] when the
     /// peer is not a member of that conversation.
     pub async fn remove_conversation_member(
         &self,
@@ -182,11 +229,9 @@ impl Store {
     ///
     /// The conversation's remote delivery tasks are deleted by the
     /// conversation's committed message ids — never by treating the
-    /// requested string as a host queue id (H-8: a host id must not
+    /// requested string as a host queue id: a host id must not
     /// wipe an unrelated host's queue, and deleting a room must not
     /// leave its remote tasks live).
-    ///
-    /// # Arguments
     ///
     /// * `conversation_id` — the conversation to delete.
     ///
@@ -197,22 +242,35 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::Db`](StoreError::Db) on failure.
+    /// Returns [`crate::error::StoreError::Db`] on failure.
     pub async fn delete_conversation(&self, conversation_id: &str) -> Result<bool> {
-        // Existence FIRST: a nonexistent id deletes nothing, so a host
-        // id string can never be mistaken for a room and wipe that
-        // host's delivery queue.
+        // The deletion is a read-modify-write path: the dependency
+        // snapshot (the room's message/recipient pairs) must be gathered
+        // UNDER the same write-reserving transaction that deletes the
+        // rows. A snapshot taken before the transaction can miss a
+        // message committed in between, and that message's delivery task
+        // would then outlive the room as pollable, executable work. BEGIN
+        // IMMEDIATE takes the write lock up front (see set_peer_alias
+        // for the shared rationale): a concurrent acceptance either
+        // commits before the snapshot — and is cleaned here — or starts
+        // after the room row is gone and fails on the conversation
+        // foreign key.
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        // Existence FIRST, inside the transaction: a nonexistent id
+        // deletes nothing, so a host id string can never be mistaken
+        // for a room and wipe that host's delivery queue.
         let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM conversations WHERE id = ?")
             .bind(conversation_id)
-            .fetch_optional(self.pool())
+            .fetch_optional(&mut *tx)
             .await?;
         if exists.is_none() {
+            tx.rollback().await?;
             return Ok(false);
         }
 
         // The room's delivery-task ids: deterministic for current rows
         // and envelope-matched for legacy random-id rows — both keyed
-        // on the conversation's committed message ids.
+        // on the conversation's CURRENT committed message ids.
         let pairs: Vec<(String, String)> = sqlx::query(
             "SELECT r.message_id, r.peer_id
              FROM message_recipients r
@@ -220,7 +278,7 @@ impl Store {
              WHERE m.conversation_id = ?",
         )
         .bind(conversation_id)
-        .fetch_all(self.pool())
+        .fetch_all(&mut *tx)
         .await?
         .into_iter()
         .map(|r| (r.get("message_id"), r.get("peer_id")))
@@ -232,7 +290,20 @@ impl Store {
             }
         }
 
-        let mut tx = self.pool.begin().await?;
+        // Outcome-ledger rows reference attempts without a cascade and
+        // are populated by the normal hub outcome-reporting loop: they
+        // must go before the attempts they describe, or deleting a room
+        // whose terminal outcome was reported trips the foreign key.
+        sqlx::query(
+            "DELETE FROM hub_outcome_reports WHERE attempt_id IN
+               (SELECT a.id FROM attempts a
+                JOIN execution_intents i ON i.id = a.intent_id
+                JOIN messages m ON m.id = i.message_id
+                WHERE m.conversation_id = ?)",
+        )
+        .bind(conversation_id)
+        .execute(&mut *tx)
+        .await?;
         // attempts -> intents -> recipients -> messages -> events/fences/members
         sqlx::query(
             "DELETE FROM attempts WHERE intent_id IN
@@ -266,6 +337,14 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         sqlx::query("DELETE FROM guidance WHERE conversation_id = ?")
+            .bind(conversation_id)
+            .execute(&mut *tx)
+            .await?;
+        // Unknown-attempt mirrors carry no conversation foreign key (the
+        // reconciliation list must outlive deleted attempts), so the
+        // room's mirrors are purged explicitly — otherwise dead attempt
+        // ids keep surfacing in the operator list forever.
+        sqlx::query("DELETE FROM hub_unknown_attempts WHERE conversation_id = ?")
             .bind(conversation_id)
             .execute(&mut *tx)
             .await?;
@@ -333,8 +412,6 @@ impl Store {
     /// The name is display metadata: nullable, not unique, and never a key. An
     /// empty or whitespace-only name clears it.
     ///
-    /// # Arguments
-    ///
     /// * `conversation_id` — the room.
     /// * `name` — the new name, or `None` to clear it.
     ///
@@ -365,13 +442,11 @@ impl Store {
     /// Nodes learn rooms from deliveries; this fills in the rest — the room set,
     /// its members, and the operator's name — so a room list agrees across
     /// machines. Membership is AUTHORITATIVE: a member the hub omits was
-    /// removed and its local read/write grant is revoked here (H-12 —
-    /// a successful snapshot is a removal, not a fetch failure). Rooms
+    /// removed and its local read/write grant is revoked here — a
+    /// successful snapshot is a removal, not a fetch failure. Rooms
     /// the hub omits stay as the node last knew them: a node that
     /// missed one poll must not lose a transcript, and node-local rooms
     /// are never touched.
-    ///
-    /// # Arguments
     ///
     /// * `conversations` — the hub's conversations, as the hub serves them.
     ///
@@ -385,12 +460,15 @@ impl Store {
         let mut tx = self.pool.begin().await?;
         for conversation in conversations {
             sqlx::query(
-                "INSERT INTO conversations (id, name, created_at) VALUES (?, ?, ?)
-                 ON CONFLICT(id) DO UPDATE SET name = excluded.name",
+                "INSERT INTO conversations (id, name, created_at, max_recipients)
+                 VALUES (?, ?, ?, ?)
+                 ON CONFLICT(id) DO UPDATE SET name = excluded.name,
+                   max_recipients = excluded.max_recipients",
             )
             .bind(&conversation.id)
             .bind(&conversation.name)
             .bind(&conversation.created_at)
+            .bind(conversation.max_recipients)
             .execute(&mut *tx)
             .await?;
             for member in &conversation.members {

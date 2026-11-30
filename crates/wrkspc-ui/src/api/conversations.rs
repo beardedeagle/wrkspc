@@ -8,6 +8,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use wrkspc_core::store::SYSTEM_MAX_ROOM_RECIPIENTS;
 use wrkspc_core::{ConversationView, Fence, MessageView};
 
 pub(crate) async fn list_conversations(
@@ -54,13 +55,7 @@ pub(crate) struct RenameConversationBody {
 ///
 /// The name is never a key and never has to be unique — two rooms may share one,
 /// and the id is what everything else joins on. The hub owns the value and
-/// mirrors it to nodes.
-///
-/// # Arguments
-///
-/// * `state` — the API state holding the store.
-/// * `id` — the conversation to rename.
-/// * `body` — the new name, or null to clear it.
+/// mirrors it to nodes. `body.name` carries the new name, or null to clear it.
 ///
 /// # Returns
 ///
@@ -75,7 +70,7 @@ pub(crate) async fn rename_conversation(
     // A hub-connected node mirrors hub-owned names: the next
     // authoritative snapshot erases a local rename, so it is refused
     // loudly instead of reporting success for state that cannot
-    // persist (UI-08).
+    // persist.
     if !state.hub_role && state.hub_connected {
         return Err((
             StatusCode::CONFLICT,
@@ -156,7 +151,7 @@ pub(crate) async fn conversation_events(
     Ok(Json(redacted))
 }
 
-/// `?window=N` bounds the response to the latest N messages (UI-19):
+/// `?window=N` bounds the response to the latest N messages:
 /// the transcript's initial load stays bounded instead of pulling a
 /// whole room into memory; the unbounded form remains for explicit
 /// full-history reads.
@@ -201,6 +196,11 @@ pub(crate) async fn conversation_fences(
 #[derive(Debug, serde::Deserialize)]
 pub(crate) struct CreateConversationBody {
     members: Vec<String>,
+    /// Optional recipient cap for the new room: `1..=` the system
+    /// ceiling. Absent means the ceiling (the room is unrestricted
+    /// up to it).
+    #[serde(default)]
+    max_recipients: Option<u32>,
 }
 
 /// `POST /api/conversations` — creates the hub conversation (the
@@ -215,7 +215,7 @@ pub(crate) async fn create_conversation(
             Json(json!({ "error": "conversation creation is hub-only" })),
         ));
     }
-    // The operator must be a member by construction (UI-18): every UI
+    // The operator must be a member by construction: every UI
     // post is authored as `operator`, and a room the operator cannot
     // post to presents a working composer that can only fail.
     if !body.members.iter().any(|member| member == "operator") {
@@ -226,14 +226,44 @@ pub(crate) async fn create_conversation(
             })),
         ));
     }
+    // The cap is chosen at creation and never edited afterwards; only
+    // the allowed range is persisted.
+    if let Some(cap) = body.max_recipients
+        && !(1..=SYSTEM_MAX_ROOM_RECIPIENTS as u32).contains(&cap)
+    {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({
+                "error": format!(
+                    "recipient cap must be between 1 and {SYSTEM_MAX_ROOM_RECIPIENTS}"
+                )
+            })),
+        ));
+    }
+    // Membership checks run in parallel: a 32-member room must not pay
+    // 32 serialized store round trips per creation.
+    let mut checks = tokio::task::JoinSet::new();
     for member in &body.members {
-        let enrolled = state
-            .store
-            .peer_details(member)
-            .await
-            .map_err(store_error)?
-            .is_some();
-        if !enrolled {
+        let store = state.store.clone();
+        let member = member.clone();
+        checks.spawn(async move {
+            let enrolled = store.peer_details(&member).await;
+            (member, enrolled)
+        });
+    }
+    while let Some(joined) = checks.join_next().await {
+        let (member, enrolled) = match joined {
+            Ok(pair) => pair,
+            // A panicked membership check is a server fault, never a
+            // silent enrolment.
+            Err(error) => {
+                return Err((
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": format!("membership check failed: {error}") })),
+                ));
+            }
+        };
+        if enrolled.map_err(store_error)?.is_none() {
             return Err((
                 StatusCode::UNPROCESSABLE_ENTITY,
                 Json(json!({ "error": "member not enrolled", "member": member })),
@@ -241,11 +271,16 @@ pub(crate) async fn create_conversation(
         }
     }
     let member_refs: Vec<&str> = body.members.iter().map(String::as_str).collect();
-    let id = state
-        .store
-        .create_conversation(&member_refs)
-        .await
-        .map_err(store_error)?;
+    let id = match body.max_recipients {
+        Some(cap) => {
+            state
+                .store
+                .create_conversation_with_cap(&member_refs, cap)
+                .await
+        }
+        None => state.store.create_conversation(&member_refs).await,
+    }
+    .map_err(store_error)?;
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
 

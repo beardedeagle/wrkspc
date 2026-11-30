@@ -6,6 +6,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::path::PathBuf;
+
+mod common;
+use common::scratch_dir;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -25,20 +28,6 @@ impl Drop for Hub {
         let _ = self.child.wait();
         let _ = std::fs::remove_dir_all(&self.dir);
     }
-}
-
-/// Unique scratch dir for one test run.
-fn scratch_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "wrkspc-hub-test-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
 }
 
 /// Spawns the hub and waits for the `--a2a-addr-file` to appear (a
@@ -288,14 +277,55 @@ fn mtls_hub_requests_certs_and_route_gates_the_bare_client() {
         &dir,
         "hub.db",
     );
+    let result = tls_card(&hub.addr, &ca, Some(&client));
     assert!(
-        tls_card(&hub.addr, &ca, Some(&client)).is_err(),
-        "the deny-list must drop the listed identity"
+        result.is_err(),
+        "the deny-list must drop the listed identity: {result:?}"
     );
 }
 
+/// The handshake-level deny gate must refuse a denied serial on EVERY
+/// fresh connection — an intermittent admission would let a revoked
+/// certificate re-establish service, so the gate is hammered across
+/// many handshakes instead of sampled once.
+#[test]
+fn denied_serial_is_dropped_on_every_handshake() {
+    let pki_dir = scratch_dir("pki-stress");
+    let (ca, cert, key, client, serial) = write_pki(&pki_dir);
+    let ca_s = ca.to_str().unwrap().to_string();
+    let cert_s = cert.to_str().unwrap().to_string();
+    let key_s = key.to_str().unwrap().to_string();
+
+    let dir = scratch_dir("mtls-denied-stress");
+    let deny_path = dir.join("revoked.txt");
+    std::fs::write(&deny_path, format!("{serial}\n")).unwrap();
+    let hub = spawn_hub(
+        &[
+            "--tls-cert",
+            &cert_s,
+            "--tls-key",
+            &key_s,
+            "--tls-ca",
+            &ca_s,
+            "--revoke-list",
+            deny_path.to_str().unwrap(),
+        ],
+        &dir,
+        "hub.db",
+    );
+
+    for attempt in 0..25 {
+        let result = tls_card(&hub.addr, &ca, Some(&client));
+        assert!(
+            result.is_err(),
+            "denied serial admitted on handshake {attempt}: {result:?}"
+        );
+    }
+    drop(hub);
+}
+
 /// Revocation bites an ESTABLISHED connection: the deny gate is
-/// per-request (H-11), so banning a peer denies its NEXT request over
+/// per-request, so banning a peer denies its NEXT request over
 /// the same pooled connection — not just fresh handshakes.
 #[test]
 fn revocation_denies_the_next_request_on_a_pooled_connection() {
