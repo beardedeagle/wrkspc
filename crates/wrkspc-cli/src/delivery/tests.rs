@@ -163,7 +163,7 @@ async fn owning_host_ack_marks_the_delivery_received_not_completed() {
     .await;
     assert_eq!(status, axum::http::StatusCode::OK);
 
-    // The ack is a RECEIPT (H-10): the delivery is marked delivered
+    // The ack is a RECEIPT: the delivery is marked delivered
     // hub-side (mailbox handoff) but the task is WORKING — it must
     // never read completed before an attempt outcome is reported.
     let task = store.task_get(&task_id).await.unwrap().unwrap();
@@ -287,7 +287,7 @@ async fn unstamped_and_unknown_requests_are_rejected() {
     )
 }
 
-/// The H-10 outcome leg: a terminal attempt report transitions the
+/// The outcome leg: a terminal attempt report transitions the
 /// working delivery task to the reported terminal state, preserves the
 /// delivery envelope, lands a feed event, and is idempotent for the
 /// same state.
@@ -339,7 +339,7 @@ async fn outcome_report_completes_the_delivery_task() {
     assert_eq!(task.state, "completed");
     let payload: serde_json::Value = serde_json::from_str(&task.task_json).unwrap();
     assert_eq!(payload["status"]["state"], "TASK_STATE_COMPLETED");
-    // The delivery envelope survives (H-13): the outcome does not
+    // The delivery envelope survives: the outcome does not
     // replace the record.
     let seeded = store
         .list_messages(&conversation_id)

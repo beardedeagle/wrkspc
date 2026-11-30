@@ -17,6 +17,12 @@ pub enum StoreError {
     #[error("too many recipients: {count} (max {limit})")]
     TooManyRecipients { limit: usize, count: usize },
 
+    /// A conversation's recipient cap was created outside the allowed
+    /// range: the operator may choose any value from 1 up to the
+    /// system ceiling, and nothing outside it is persisted.
+    #[error("recipient cap {cap} is outside 1..={max}")]
+    InvalidRecipientCap { cap: u32, max: u32 },
+
     /// The referenced record does not exist.
     #[error("{entity} `{id}` not found")]
     NotFound { entity: &'static str, id: String },

@@ -235,7 +235,7 @@ async fn commands_after_shutdown_fail_cleanly() {
     assert!(matches!(err, AcpError::NotRunning));
 }
 
-/// The serialized prompt queue is BOUNDED (E11): while a turn is in
+/// The serialized prompt queue is BOUNDED: while a turn is in
 /// flight, the admission bound is the queue cap — the next prompt is
 /// rejected as definitely unsent instead of queueing without limit.
 #[tokio::test]

@@ -39,7 +39,7 @@ WORKDIR /src
 COPY . .
 # --locked (the container build must respect Cargo.lock like every
 # other gate) and the same path-remapping policy as the justfile-level
-# RUSTFLAGS, adjusted for the image's cargo home (T09).
+# RUSTFLAGS, adjusted for the image's cargo home.
 ENV RUSTFLAGS="--remap-path-prefix=/usr/local/cargo/registry=/registry/src --remap-path-prefix=/usr/local/cargo/git=/git --remap-path-prefix=/src=/wrkspc"
 RUN cargo build --release --locked -p wrkspc-cli --bin wrkspc \
     && mkdir -p /data \

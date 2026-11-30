@@ -1,8 +1,8 @@
--- Widen the moderation action vocabulary: presence reports now write
--- `rename` and `class drift` audit rows (C5 — a changed binding name
--- shows up with an audit row; a changed class is recorded and not
--- applied). The original CHECK rejected both literals, so the table
--- is rebuilt with the widened constraint and its rows preserved.
+-- Widen the moderation action vocabulary: presence reports write
+-- `rename` and `class drift` audit rows — a changed binding name
+-- shows up with an audit row, and a changed class is recorded rather
+-- than applied. The original CHECK rejected both literals, so the
+-- table is rebuilt with the widened constraint and its rows preserved.
 -- SQLite has no ALTER CONSTRAINT, hence the 12-step rebuild.
 CREATE TABLE moderation_events_rebuilt (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,

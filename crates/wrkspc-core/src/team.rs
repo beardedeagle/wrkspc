@@ -366,7 +366,7 @@ impl Store {
                 let message_id: String = row.get("message_id");
                 let recipient_peer: String = row.get("peer_id");
                 // An operator-canceled turn must never be re-created by
-                // a repair pass (H-10): the fan-out is the execution
+                // a repair pass: the fan-out is the execution
                 // channel, and a canceled intent means the recipient
                 // must not run it.
                 if canceled.contains(&(message_id.clone(), recipient_peer.clone())) {
@@ -453,7 +453,7 @@ impl Store {
 
     /// Lists attempt outcomes — terminal states and unknowns — that a
     /// hub-originated delivery has not yet reported back to the hub
-    /// (the H-10 outcome leg).
+    /// (the outcome leg).
     ///
     /// Only attempts whose (message, recipient) pair has a mirrored
     /// delivery-task row qualify — those are hub-originated deliveries;
@@ -881,8 +881,8 @@ pub struct RemoteFanoutRequest<'a> {
 }
 
 /// A terminal attempt outcome that must be reported to the hub: the
-/// outcome of a hub-originated delivery (H-10 — the hub learns
-/// execution results, it does not infer them from the ack).
+/// outcome of a hub-originated delivery: the hub learns
+/// execution results, it does not infer them from the ack.
 #[derive(Debug)]
 pub struct AttemptOutcomeReport {
     /// The terminal attempt whose outcome is reported.

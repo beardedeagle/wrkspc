@@ -835,7 +835,7 @@ impl Store {
     /// a task that is already terminal both yield `Ok(None)`: the
     /// cancel is satisfied either way. A non-terminal task transitions
     /// to the terminal canceled state with its record preserved (the
-    /// delivery envelope survives — H-13).
+    /// delivery envelope survives).
     ///
     /// * `task_id` — the delivery task to cancel.
     ///

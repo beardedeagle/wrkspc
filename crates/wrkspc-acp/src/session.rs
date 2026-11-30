@@ -60,8 +60,8 @@ pub struct SessionHandle {
     cmd_tx: mpsc::Sender<Command>,
     ev_rx: tokio::sync::broadcast::Receiver<SessionEvent>,
     /// The transport task's terminal state: `None` while running,
-    /// `Some(reason)` once the connection has ended (E04/H-15 — the
-    /// registry evicts dead cached sessions on this signal).
+    /// `Some(reason)` once the connection has ended — the registry
+    /// evicts dead cached sessions on this signal.
     closed: tokio::sync::watch::Receiver<Option<String>>,
 }
 
@@ -124,7 +124,7 @@ impl SessionHandle {
 
     /// Subscribes to this session's terminal state: `None` while the
     /// transport is alive, `Some(reason)` once it has ended. A session
-    /// whose transport died must be evicted, never re-promoted (E04/H-15).
+    /// whose transport died must be evicted, never re-promoted.
     ///
     /// # Returns
     ///
@@ -378,7 +378,7 @@ async fn run_session_loop(
     // Serialization: one unit in flight at a time; the unit runs as a
     // subtask while the loop keeps receiving commands (cancel and
     // shutdown are serviced mid-turn). The pending queue is BOUNDED
-    // (E11): beyond the admission bound a unit is rejected as
+    // Beyond the admission bound a unit is rejected as
     // definitely unsent instead of growing the queue without limit.
     let mut pending: std::collections::VecDeque<Unit> = std::collections::VecDeque::new();
     let mut in_flight = false;
@@ -405,7 +405,7 @@ async fn run_session_loop(
                 in_flight = false;
                 // Skip queued units whose caller has abandoned them:
                 // a dropped receiver means the request was never sent,
-                // so it must not start later (E11).
+                // so it must not start later.
                 while let Some(unit) = pending.pop_front() {
                     if unit_abandoned(&unit) {
                         continue;
@@ -478,7 +478,7 @@ fn unit_abandoned(unit: &Unit) -> bool {
 
 /// Routes one unit into the serialization slot: starts it immediately
 /// when the slot is free, queues it (bounded), or rejects it as
-/// definitely unsent when the queue is full (E11).
+/// definitely unsent when the queue is full.
 fn submit_unit(
     connection: &ConnectionTo<Agent>,
     done_slot: &mut Option<oneshot::Receiver<()>>,
@@ -507,7 +507,7 @@ fn submit_unit(
         // Fast path: the slot is free. A caller that dropped its
         // oneshot between enqueueing the command and this dispatch
         // must not have the request sent — a sent bid with no waiter
-        // would duplicate on timeout-retry (E11).
+        // would duplicate on timeout-retry.
         if unit_abandoned(&unit) {
             return;
         }

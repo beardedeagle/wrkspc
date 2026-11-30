@@ -248,7 +248,6 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
         Some(addr) => {
             // Bind BEFORE announcing readiness: a requested A2A endpoint
             // that cannot bind must not leave the node looking ready
-            // (E12).
             let listener = TcpListener::bind(&addr)
                 .await
                 .map_err(|error| format!("A2A bind on {addr} failed before startup: {error}"))?;
@@ -357,7 +356,7 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
 
     // Component supervision at teardown: the dispatcher's result is
     // observed (a restart reconciliation failure is surfaced, never
-    // silently discarded — E12), and the readiness marker is removed so
+    // silently discarded), and the readiness marker is removed so
     // a stale marker can never outlive this process.
     match dispatcher_task.await {
         Ok(Ok(())) => {}

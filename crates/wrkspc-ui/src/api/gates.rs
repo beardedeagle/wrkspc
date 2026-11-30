@@ -7,7 +7,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use wrkspc_core::store::MAX_DIRECTED_RECIPIENTS;
+use wrkspc_core::store::SYSTEM_MAX_ROOM_RECIPIENTS;
 use wrkspc_core::{CancelOutcome, FenceKind};
 
 /// Removes one member from a conversation (kick from the room). The peer
@@ -64,11 +64,13 @@ pub(crate) async fn post_message(
     // that is not a member rather than silently dropping it.
     let directed: Option<Vec<String>> = match body.recipients {
         Some(requested) => {
-            if requested.len() > MAX_DIRECTED_RECIPIENTS {
+            // Fail fast above the SYSTEM ceiling; the room's own cap is
+            // enforced authoritatively by the shared store fence.
+            if requested.len() > SYSTEM_MAX_ROOM_RECIPIENTS {
                 return Err((
                     StatusCode::BAD_REQUEST,
                     Json(json!({ "error": format!(
-                        "too many recipients: {} (max {MAX_DIRECTED_RECIPIENTS})",
+                        "too many recipients: {} (max {SYSTEM_MAX_ROOM_RECIPIENTS})",
                         requested.len()
                     ) })),
                 ));

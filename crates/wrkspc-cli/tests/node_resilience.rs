@@ -77,7 +77,7 @@ fn node_survives_a_dead_harness_and_surfaces_the_attempt_unknown() {
 
 /// A harness that HANGS at the ACP handshake (never answers, never
 /// exits) must not wedge node startup or the dispatcher: readiness is
-/// written before any binding is driven (E12), the UI serves, and real
+/// written before any binding is driven, the UI serves, and real
 /// work delivered to the hung binding degrades into a VISIBLE unknown
 /// attempt once the claim task's own lookup deadline fires — the node
 /// stays up around it. Staying alive for a few seconds alone proves

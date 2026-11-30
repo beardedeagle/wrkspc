@@ -69,7 +69,13 @@ async fn accept_commits_message_and_intents() {
 #[tokio::test]
 async fn accept_refuses_recipient_lists_over_the_cap() {
     let store = Store::open_in_memory("test").await.unwrap();
-    let (operator, _agent, conversation) = seeded(&store).await;
+    let (operator, _agent, _conversation) = seeded(&store).await;
+    // A room capped at 32: the requested list is refused before any
+    // resolution or commit.
+    let conversation = store
+        .create_conversation_with_cap(&[&operator], 32)
+        .await
+        .unwrap();
     let flood: Vec<RecipientRequest> = (0..33)
         .map(|index| RecipientRequest {
             peer_id: format!("peer{index}"),
@@ -114,7 +120,10 @@ async fn accept_refuses_mention_fanout_over_the_cap() {
         member_ids.push(peer_id);
     }
     let member_refs: Vec<&str> = member_ids.iter().map(String::as_str).collect();
-    let conversation = store.create_conversation(&member_refs).await.unwrap();
+    let conversation = store
+        .create_conversation_with_cap(&member_refs, 32)
+        .await
+        .unwrap();
     let content = (0..33)
         .map(|index| format!("@peer{index}"))
         .collect::<Vec<_>>()
@@ -380,7 +389,7 @@ async fn replay_raises_the_second_recipients_intent() {
         .unwrap();
     // Membership is granted up front (creation-time enrolment), as the
     // hub does: `ensure_conversation` never re-grants membership on an
-    // existing room — the hub snapshot is the authority (H-12).
+    // existing room — the hub snapshot is the authority.
     let conversation = store
         .create_conversation(&[&operator, &agent, "claude-2"])
         .await
@@ -535,7 +544,7 @@ async fn mentions_in_prose_deliver_to_the_named_member() {
     assert!(!delivered.contains(&codex));
 }
 
-/// H-4: execution authority is committed at first acceptance — a
+/// Execution authority is committed at first acceptance — a
 /// replay of a mail-only message can never make it executable, and
 /// the stored flag stays honest either way.
 #[tokio::test]
@@ -572,7 +581,7 @@ async fn replay_cannot_upgrade_mail_only_to_executable() {
     );
 }
 
-/// H-4 (routing half): a replay must reuse the committed routing —
+/// Routing half: a replay must reuse the committed routing —
 /// re-sending the same key/content after an alias move must not wake
 /// a different peer.
 #[tokio::test]
@@ -623,7 +632,7 @@ async fn replay_reuses_committed_routing_after_an_alias_move() {
     assert!(!delivered.contains(&codex));
 }
 
-/// H-7: ejection is enforced at the committed acceptance boundary —
+/// Ejection is enforced at the committed acceptance boundary —
 /// a booted peer can neither post nor be explicitly addressed, and a
 /// mention never wakes one.
 #[tokio::test]
@@ -951,7 +960,10 @@ async fn replay_cannot_accumulate_recipients_past_the_cap() {
         member_ids.push(peer_id);
     }
     let member_refs: Vec<&str> = member_ids.iter().map(String::as_str).collect();
-    let conversation = store.create_conversation(&member_refs).await.unwrap();
+    let conversation = store
+        .create_conversation_with_cap(&member_refs, 32)
+        .await
+        .unwrap();
     let idem = key();
 
     // First accept: 20 recipients, all committed.
@@ -1017,7 +1029,10 @@ async fn replay_deduplicates_repeated_peer_ids_in_the_count() {
         member_ids.push(peer_id);
     }
     let member_refs: Vec<&str> = member_ids.iter().map(String::as_str).collect();
-    let conversation = store.create_conversation(&member_refs).await.unwrap();
+    let conversation = store
+        .create_conversation_with_cap(&member_refs, 32)
+        .await
+        .unwrap();
     let idem = key();
 
     let first: Vec<RecipientRequest> = (0..31)
@@ -1135,7 +1150,7 @@ async fn delete_conversation_succeeds_after_a_reported_outcome() {
 ///  (canonical precedence): a mention that collides with
 /// another member's alias still routes to the member whose canonical id
 /// matches — once a client holds an id, it must never re-resolve as
-/// somebody else's alias (UI-04, the resolve_peer_ref contract).
+/// somebody else's alias (the resolve_peer_ref contract).
 #[tokio::test]
 async fn mention_resolution_prefers_the_canonical_id_over_an_alias() {
     let store = Store::open_in_memory("mention-id-wins").await.unwrap();
@@ -1424,4 +1439,39 @@ async fn replay_cannot_escalate_mail_only_with_the_global_flag() {
         store.due_intents().await.unwrap().is_empty(),
         "no intent may exist for the mail-only message"
     );
+}
+
+/// A room created without an explicit cap carries the system ceiling:
+/// a 33-member mention fan-out that the old fixed ceiling refused now
+/// commits, and every resolved member gets an execution intent.
+#[tokio::test]
+async fn default_room_accepts_fanout_below_the_system_ceiling() {
+    let store = Store::open_in_memory("test").await.unwrap();
+    store
+        .ensure_peer("operator", "operator", "human")
+        .await
+        .unwrap();
+    let mut member_ids: Vec<String> = vec!["operator".to_string()];
+    for index in 0..33 {
+        let peer_id = format!("peer{index}");
+        store
+            .ensure_peer(&peer_id, &peer_id, "harness")
+            .await
+            .unwrap();
+        member_ids.push(peer_id);
+    }
+    let member_refs: Vec<&str> = member_ids.iter().map(String::as_str).collect();
+    let conversation = store.create_conversation(&member_refs).await.unwrap();
+    let content = (0..33)
+        .map(|index| format!("@peer{index}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    store
+        .accept_message(&conversation, "operator", &key(), &content, true, &[])
+        .await
+        .expect("a default-capped room fans out to 33 members");
+
+    let intents = store.due_intents().await.unwrap();
+    assert_eq!(intents.len(), 33, "every member gets an execution intent");
 }

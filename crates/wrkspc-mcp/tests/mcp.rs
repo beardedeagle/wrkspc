@@ -650,12 +650,18 @@ async fn hub_connected_post_mirrors_without_local_execution_intent() {
     );
 }
 
-/// The directed-recipient ceiling surfaces as the MCP error envelope:
+/// The per-room recipient ceiling surfaces as the MCP error envelope:
 /// 33 recipients are refused with the limit AND the actual count named
 /// (the harness learns the contract instead of guessing the bound).
 #[tokio::test]
-async fn post_message_rejects_more_than_32_recipients() {
-    let (_store, _operator, _agent, conversation, server) = seeded().await;
+async fn post_message_rejects_recipient_lists_over_the_room_cap() {
+    let (store, operator, agent, _conversation, server) = seeded().await;
+    // The seeded room carries the system ceiling; a room capped at 32
+    // proves the refusal names the room's own limit.
+    let conversation = store
+        .create_conversation_with_cap(&[&operator, &agent], 32)
+        .await
+        .unwrap();
     let client = connect(server).await;
 
     let recipients: Vec<String> = (1..=33).map(|i| format!("peer-{i}")).collect();

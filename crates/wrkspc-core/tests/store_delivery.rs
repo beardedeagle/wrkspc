@@ -612,7 +612,7 @@ async fn malformed_delivery_payload_is_not_claimable() {
 }
 
 /// An operator cancel marks the delivery task terminal-canceled with
-/// the envelope preserved (H-10 hub-cancel half): an unclaimed
+/// the envelope preserved (hub-cancel half): an unclaimed
 /// delivery can then never be claimed, so the node never mirrors it.
 #[tokio::test]
 async fn canceled_delivery_task_is_terminal_and_not_claimable() {
@@ -704,7 +704,7 @@ async fn canceled_delivery_task_is_terminal_and_not_claimable() {
     );
 }
 
-/// The fan-out and its repair skip operator-canceled intents (H-10):
+/// The fan-out and its repair skip operator-canceled intents:
 /// a canceled turn must never create the delivery task the node polls.
 #[tokio::test]
 async fn fanout_and_repair_skip_canceled_intents() {
@@ -779,7 +779,7 @@ async fn fanout_and_repair_skip_canceled_intents() {
     );
 }
 
-/// The H-10 outcome outbox joins the DURABLE
+/// The outcome outbox joins the DURABLE
 /// local-execution-to-hub-task mapping the mirror wrote (the processed
 /// marker row, keyed by the hub task id with the hub envelope in its
 /// payload). The hub task id is never recomputed from the local

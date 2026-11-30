@@ -90,8 +90,8 @@ pub async fn run_hub(args: HubRunArgs) -> Result<(), Box<dyn std::error::Error>>
     // Repair any partially completed remote fan-out from a previous
     // run: delivery-task ids are deterministic in (message, recipient),
     // so re-creating missing rows is idempotent and never duplicates
-    // (H-5 — a crash between acceptance and fan-out must not lose the
-    // delivery).
+    // A crash between acceptance and fan-out must not lose the
+    // delivery.
     let repaired = store
         .repair_remote_fanout(wrkspc_core::LOCAL_HOST_ID)
         .await?;
@@ -109,9 +109,9 @@ pub async fn run_hub(args: HubRunArgs) -> Result<(), Box<dyn std::error::Error>>
     }
 
     // The live revocation service: ONE set shared by every operator
-    // surface and the TLS per-request gate (H-11 — a ban through any
+    // surface and the TLS per-request gate: a ban through any
     // listener must bite, and an established connection must re-check
-    // per request). The `--revoke-list` file is the floor; store-
+    // per request. The `--revoke-list` file is the floor; store-
     // persisted per-peer bans ride on top.
     let revocation = match tls.as_ref() {
         Some(_) => {
@@ -334,7 +334,7 @@ pub async fn run_hub(args: HubRunArgs) -> Result<(), Box<dyn std::error::Error>>
                                     // connection re-checks its serial against
                                     // the live deny set on EVERY request, so a
                                     // ban bites without waiting for the next
-                                    // handshake (H-11).
+                                    // handshake.
                                     .layer(axum::middleware::from_fn(
                                         move |request: axum::extract::Request,
                                               next: axum::middleware::Next| {
@@ -571,7 +571,7 @@ fn load_deny_list(path: Option<&Path>) -> Result<HashSet<String>, Box<dyn std::e
     Ok(set)
 }
 
-/// Cancel seam for the hub UI (H-10): cancellation is enforced where
+/// Cancel seam for the hub UI: cancellation is enforced where
 /// the hub holds authority — the hub-side execution intent (the
 /// operator's record of the turn) and the delivery task the recipient's
 /// node polls. A canceled task is terminal, so an unclaimed delivery

@@ -41,7 +41,7 @@ pub struct UiConfig {
     /// Whether this surface dials a hub and mirrors hub-owned state
     /// (conversation names, peer aliases). Hub-owned mutations are
     /// refused with 409 instead of reporting success for writes the
-    /// next authoritative snapshot erases (UI-08).
+    /// next authoritative snapshot erases.
     pub hub_connected: bool,
     /// Marks the login cookie `Secure`. True on TLS listeners (the
     /// browser stores it); false on the plaintext loopback listener

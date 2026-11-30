@@ -5,7 +5,7 @@
 //! Native-MCP registration failure: a peer whose `mcp_http` binding
 //! fails its harness-side registration (`agy mcp add` exiting nonzero)
 //! must surface as a visible failure — never a session that looks
-//! healthy with no usable wrkspc tools (E10).
+//! healthy with no usable wrkspc tools.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
@@ -47,7 +47,7 @@ fn write_recording_agy(dir: &Path) {
 /// The MCP HTTP listener must be cancellation-safe: the dispatcher
 /// deadline-bounds session lookup and DROPS the pending setup future
 /// on timeout, and that cancellation must close the already-bound
-/// listener port while the node keeps running (E10).
+/// listener port while the node keeps running.
 #[test]
 fn canceled_mcp_http_setup_closes_the_bound_listener() {
     let dir = scratch_dir("mcp-cancel");

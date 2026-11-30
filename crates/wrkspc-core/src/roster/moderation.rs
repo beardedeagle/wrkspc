@@ -10,7 +10,7 @@ impl Store {
     /// Resolves an operator-facing peer reference to the canonical
     /// peer id.
     ///
-    /// An EXACT peer id wins first (UI-04): once a client has resolved
+    /// An EXACT peer id wins first: once a client has resolved
     /// a reference to a canonical id, that id must never be re-resolved
     /// as somebody else's alias — `codex` the canonical id always means
     /// the peer `codex`, even when another peer's alias is the string
@@ -25,7 +25,7 @@ impl Store {
     /// peers sharing one display name): routing must fail closed rather
     /// than guess a recipient.
     pub async fn resolve_peer_ref(&self, target: &str) -> Result<Option<String>> {
-        // Canonical-id precedence first (UI-04), with the same
+        // Canonical-id precedence first, with the same
         // case-insensitive semantics mention resolution uses: an id
         // match — whatever the operator's casing — always means that
         // peer, and only when no peer carries the id does the target

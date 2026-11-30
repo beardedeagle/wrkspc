@@ -531,7 +531,7 @@ async fn gate_attempt_refuses_an_attempt_that_left_the_claim_window() {
     ));
 }
 
-/// H-17: a hold committed AFTER enumeration still stops the claim —
+/// A hold committed AFTER enumeration still stops the claim —
 /// the claim is the moderation linearization point, not the
 /// enumeration.
 #[tokio::test]
@@ -571,7 +571,7 @@ async fn held_delivery_blocks_the_claim_after_enumeration() {
     );
 }
 
-/// UI-04: an exact peer id wins over a colliding alias — once a client
+/// An exact peer id wins over a colliding alias — once a client
 /// resolves a reference to a canonical id, re-resolving must never
 /// route it to a DIFFERENT peer that carries that string as its alias.
 #[tokio::test]
@@ -592,7 +592,7 @@ async fn resolve_peer_ref_prefers_the_canonical_id_over_a_colliding_alias() {
         .unwrap();
 
     // The reference "codex" is the peer codex — the displayed target
-    // and the committed recipient stay identical (UI-04).
+    // and the committed recipient stay identical.
     assert_eq!(
         store.resolve_peer_ref("codex").await.unwrap().as_deref(),
         Some("codex")

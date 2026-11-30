@@ -112,6 +112,10 @@ impl Store {
         Ok(store)
     }
 
+    /// Runs the embedded migration set. Touch this file after any
+    /// change under `migrations/`: `sqlx::migrate!` re-embeds only when
+    /// this module rebuilds, so a SQL-only edit otherwise looks like a
+    /// silent no-op against the old constraints.
     async fn migrate(&self) -> Result<()> {
         sqlx::migrate!("./migrations").run(&self.pool).await?;
         // Seed the constant local host (D-6 host_id day-1 requirement).

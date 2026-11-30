@@ -322,7 +322,7 @@ async fn gated_delivery_never_mirrors_or_acks() {
     assert!(acked.is_empty(), "a gated delivery is never acked");
 }
 
-/// H-2: a co-hosted echo — a message this node propagated upward
+/// A co-hosted echo — a message this node propagated upward
 /// returning as a hub delivery — maps back onto the ORIGINAL local
 /// row: no second message, no second execution intent.
 #[tokio::test]

@@ -228,7 +228,7 @@ pub async fn run_poll_loop(
         let _refreshed = sync_roster(&client, &hub_url, &store).await;
         let _rooms = sync_conversations(&client, &hub_url, &store).await;
 
-        // Node → hub outcome leg (H-10): terminal attempt results for
+        // Node → hub outcome leg: terminal attempt results for
         // hub-originated deliveries ride a stamped `delivery-report`
         // back, so the hub's task learns execution outcomes instead of
         // reading completion from the ack. Retried until the hub

@@ -206,7 +206,7 @@ CREATE TABLE hub_outbound (
 -- Node→hub outcome ledger: terminal attempt outcomes already reported
 -- for hub-originated deliveries (those with a mirrored delivery-task
 -- row). Lets the hub's delivery task learn execution results instead
--- of reporting completion at ack time (H-10).
+-- of reporting completion at ack time.
 CREATE TABLE hub_outcome_reports (
     attempt_id  TEXT PRIMARY KEY REFERENCES attempts(id),
     task_id     TEXT NOT NULL,

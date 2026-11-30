@@ -75,7 +75,7 @@ async fn record_chunk(
 struct ActiveGuard {
     attempt_id: String,
     /// The busy slot this drive holds (`Some(peer_id)` when the busy
-    /// insert succeeded) — keyed by peer id, like the set itself (E08).
+    /// insert succeeded) — keyed by peer id, like the set itself.
     busy_peer: Option<String>,
     /// The session the turn ran on: recorded with the quarantine so a
     /// later sweep can release it once the peer binds a different one.
@@ -178,7 +178,7 @@ pub(crate) async fn drive_intent(
     // The binding selected at claim time is retained; the lookup below
     // is only a churn re-check — a second resolve that yields a
     // different session (or hangs) means the binding state changed
-    // mid-claim, which is undeterminable (E01/E08).
+    // mid-claim, which is undeterminable.
     let Some(binding) = binding else {
         store
             .mark_unknown(&attempt_id, "no session binding for recipient")
@@ -261,7 +261,7 @@ pub(crate) async fn drive_intent(
 
     // Capture accounting: chunk commits can fail or lag behind the
     // adapter's emission rate; either way the transcript must show the
-    // gap instead of silently dropping turn output (E06/H-16).
+    // gap instead of silently dropping turn output.
     let mut capture_write_failures: u64 = 0;
     let mut chunks_committed: u64 = 0;
     let mut non_text_updates: u64 = 0;
@@ -358,7 +358,7 @@ pub(crate) async fn drive_intent(
                             // The receiver lagged the adapter: commit a
                             // visible gap and KEEP listening — the
                             // receiver stays valid and future chunks
-                            // must not be dropped silently (E06/H-16).
+                            // must not be dropped silently.
                             record_gap(
                                 &store,
                                 &intent.conversation_id,
@@ -416,7 +416,7 @@ pub(crate) async fn drive_intent(
         }
         // Real stdio adapters send the terminal response BEFORE their
         // trailing update; a chunk emitted just after the response must
-        // still land, not be dropped silently (H-16 completion). The
+        // still land, not be dropped silently. The
         // busy gate guarantees the NEXT turn's drive has not started,
         // so attribution stays unambiguous. The window is idle-bounded:
         // 250 ms of silence closes it.
@@ -536,7 +536,7 @@ pub(crate) async fn drive_intent(
 
 /// Stage 1 of the drive security order: the binding churn re-check — a
 /// second resolve that yields a different session (or hangs) means the
-/// binding state changed mid-claim, which is undeterminable (E01/E08).
+/// binding state changed mid-claim, which is undeterminable.
 /// Returns `false` after writing the unknown attempt.
 async fn stage_recheck_binding(
     store: &Store,
@@ -849,7 +849,7 @@ async fn stage_guidance(
     cancel_flag_rx: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<Option<Vec<wrkspc_core::Guidance>>, String> {
     // Guidance rides the next SUCCESSFUL prompt in the conversation
-    // (E09) — and it is CLAIMED atomically right before the send:
+    // And it is CLAIMED atomically right before the send:
     // two concurrent turns in the same conversation cannot both ride
     // the same guidance. The claim is released if the attempt does not
     // resolve successfully, so guidance never vanishes into a dead
@@ -926,7 +926,7 @@ async fn stage_guidance(
 
 /// Commits a visible capture-gap marker: turn output was dropped (the
 /// receiver lagged the adapter) or chunk commits failed, and the
-/// transcript must not read as complete without saying so (E06/H-16).
+/// transcript must not read as complete without saying so.
 async fn record_gap(
     store: &Store,
     conversation_id: &str,

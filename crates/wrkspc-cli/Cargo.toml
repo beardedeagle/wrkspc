@@ -57,7 +57,7 @@ windows-sys = { version = "0.61", features = [
 
 # The workspace lint table, spelled out because Cargo forbids
 # `workspace = true` combined with overrides: the ONLY deviation is
-# the reviewed platform-FFI exception below (T05). Keep this table in
+# the reviewed platform-FFI exception below. Keep this table in
 # sync with the root `[workspace.lints]`.
 [lints.rust]
 unsafe_code = "deny"
@@ -79,7 +79,7 @@ print_stdout = "allow"
 unimplemented = "warn"
 wildcard_dependencies = "deny"
 
-# The reviewed platform-FFI exception (T05): this crate's macOS Keychain
+# The reviewed platform-FFI exception: this crate's macOS Keychain
 # integration (src/secrets.rs), the geteuid/Windows-ACL calls
 # (src/util.rs), the rlimit guard (src/harden.rs), and the harden
 # test's child probe are unsafe by nature — security-framework-sys /

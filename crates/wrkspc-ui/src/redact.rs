@@ -8,7 +8,7 @@
 
 use serde_json::Value;
 
-/// The static redaction regexes, compiled ONCE (UI-19): the display
+/// The static redaction regexes, compiled ONCE: the display
 /// path redacts every rendered string, so per-call compilation put
 /// regex construction on the transcript-poll hot path.
 ///
@@ -33,7 +33,7 @@ fn regexes() -> &'static Regexes {
         bearer: regex::Regex::new(r"(?i)\b(bearer)\s+[a-z0-9._~+/=-]{8,}")
             .expect("static regex compiles"),
         // Key=value secrets. Quote-aware on both sides of the separator
-        // (UI-07): single- AND double-quoted values mask, escaped
+        // Single- AND double-quoted values mask, escaped
         // quotes inside a double-quoted value do not terminate it
         // early, and an unquoted value stops at the same delimiters as
         // before.
@@ -84,9 +84,9 @@ pub fn redact(text: &str) -> String {
 }
 
 /// Whether an object key names a credential-bearing field: values under
-/// these keys mask regardless of their shape (UI-07 — a structured
+/// these keys mask regardless of their shape: a structured
 /// `{"password": "hunter2"}` object must not leak the leaf just
-/// because the VALUE alone carries no label).
+/// because the VALUE alone carries no label.
 // Same reviewed static-pattern allowance as `regexes`: the pattern is
 // a compile-time constant, and a regression fails the unit tests.
 #[allow(clippy::expect_used)]
@@ -113,7 +113,7 @@ pub fn redact_value(value: &Value) -> Value {
             map.iter()
                 .map(|(k, v)| {
                     // Keys pass through the same display mask as values
-                    // (UI-07): a credential used as a dynamic object key
+                    // A credential used as a dynamic object key
                     // must not render unmasked either.
                     if is_sensitive_key(k) {
                         (redact(k), Value::String("[REDACTED]".to_string()))
@@ -200,11 +200,11 @@ mod tests {
 
     #[test]
     fn masks_single_quoted_and_escaped_assignments() {
-        // Single-quoted assignments mask (UI-07).
+        // Single-quoted assignments mask.
         let out = redact("password='syntheticvalue'");
         assert!(!out.contains("syntheticvalue"), "got: {out}");
         // Escaped double quotes inside a double-quoted value do not
-        // terminate the mask early (UI-07).
+        // terminate the mask early.
         let out = redact(r#"password="hunter2\" suffix""#);
         assert!(!out.contains("hunter2"), "got: {out}");
         assert!(!out.contains("suffix"), "got: {out}");
@@ -213,7 +213,7 @@ mod tests {
     #[test]
     fn masks_structured_values_under_sensitive_keys() {
         // A structured object's `password`/`access_token` leaves mask
-        // regardless of the value's shape (UI-07).
+        // regardless of the value's shape.
         let value = serde_json::json!({
             "kind": "tool.invoked",
             "args": { "password": "hunter2", "access_token": "tok-abc", "name": "keep" },
@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn masks_secret_shaped_object_keys() {
         // A credential in KEY position (a dynamic object key) must mask
-        // like a value does: keys pass through `redact` (UI-07).
+        // like a value does: keys pass through `redact`.
         let value = serde_json::json!({
             "kind": "tool.invoked",
             "args": { "sk-proj-abcd1234": "payload" },

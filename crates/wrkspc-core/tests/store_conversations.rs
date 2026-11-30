@@ -7,8 +7,8 @@
 
 mod common;
 
-use wrkspc_core::Store;
 use wrkspc_core::views::ConversationView;
+use wrkspc_core::{Store, StoreError};
 
 /// Enrols a peer, then opens a room with those members.
 ///
@@ -145,6 +145,7 @@ async fn mirror_conversations_fills_names_and_members_without_deleting() {
             name: Some("Veritas design".to_string()),
             created_at: "2026-11-06T00:00:00Z".to_string(),
             members: vec!["codex".to_string(), "operator".to_string()],
+            max_recipients: 64,
         }])
         .await
         .unwrap();
@@ -155,6 +156,10 @@ async fn mirror_conversations_fills_names_and_members_without_deleting() {
         .find(|row| row.id == "room-hub")
         .expect("mirrored");
     assert_eq!(mirrored.name.as_deref(), Some("Veritas design"));
+    assert_eq!(
+        mirrored.max_recipients, 64,
+        "the mirror carries the room's cap"
+    );
     let mut members = mirrored.members.clone();
     members.sort();
     assert_eq!(members, vec!["codex".to_string(), "operator".to_string()]);
@@ -170,6 +175,7 @@ async fn mirror_conversations_fills_names_and_members_without_deleting() {
             name: None,
             created_at: "2026-11-06T00:00:00Z".to_string(),
             members: vec!["codex".to_string()],
+            max_recipients: 8,
         }])
         .await
         .unwrap();
@@ -180,9 +186,13 @@ async fn mirror_conversations_fills_names_and_members_without_deleting() {
         mirrored.name, None,
         "clearing the hub name clears the mirror"
     );
+    assert_eq!(
+        mirrored.max_recipients, 8,
+        "a later mirror updates the room's cap"
+    );
 }
 
-/// UI-19: the transcript's bounded window returns the LATEST messages
+/// The transcript's bounded window returns the LATEST messages
 /// oldest-first and never more than asked, while the full list is
 /// unchanged.
 #[tokio::test]
@@ -543,4 +553,39 @@ async fn delete_conversation_cleans_tasks_committed_while_it_holds_the_write_loc
             .await
             .unwrap();
     assert_eq!(messages, 0, "the room's messages are gone");
+}
+
+/// The operator may cap a room at any value from 1 up to the system
+/// ceiling; anything else is refused before any row is written.
+#[tokio::test]
+async fn creation_refuses_caps_outside_the_allowed_range() {
+    let store = Store::open_in_memory("cap-range-test").await.unwrap();
+    store
+        .ensure_peer("operator", "operator", "human")
+        .await
+        .unwrap();
+    store
+        .ensure_peer("codex", "codex", "harness")
+        .await
+        .unwrap();
+    let members = ["operator", "codex"];
+    for cap in [0u32, 1025] {
+        let error = store
+            .create_conversation_with_cap(&members, cap)
+            .await
+            .expect_err("out-of-range caps must be refused");
+        assert!(matches!(
+            error,
+            StoreError::InvalidRecipientCap { cap: _, max: 1024 }
+        ));
+    }
+    for cap in [1u32, 1024] {
+        let id = store
+            .create_conversation_with_cap(&members, cap)
+            .await
+            .unwrap();
+        let views = store.list_conversations().await.unwrap();
+        let view = views.iter().find(|view| view.id == id).unwrap();
+        assert_eq!(view.max_recipients, cap);
+    }
 }

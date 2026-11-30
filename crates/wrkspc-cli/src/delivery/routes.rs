@@ -120,7 +120,7 @@ pub(crate) async fn delivery_claim(
 /// the hub-side delivery `delivered` (mailbox handoff) and transitions
 /// the task to the NON-terminal `working` state, consuming the claim.
 ///
-/// An ack is a RECEIPT, not an execution outcome (H-10): an
+/// An ack is a RECEIPT, not an execution outcome: an
 /// executable delivery transitions to the non-terminal `working` state
 /// and becomes terminal only when the node reports the attempt's
 /// result through [`delivery_report`]; a mail-only delivery (no
@@ -234,7 +234,7 @@ pub(crate) async fn delivery_ack(
     // reserved for the outcome report), a mail-only delivery becomes
     // COMPLETED (receipt is its whole lifecycle). Either way the task
     // must never read completed before the delivery's own contract
-    // allows it (H-10).
+    // allows it.
     let mut acked = payload;
     acked["metadata"]["delivery"]["acked_at"] =
         serde_json::Value::String(chrono::Utc::now().to_rfc3339());
@@ -311,7 +311,7 @@ pub(crate) async fn reconciliation_decisions(
     }
 }
 
-/// Handles `POST /delivery-report` (the H-10 outcome leg): the node
+/// Handles `POST /delivery-report` (the outcome leg): the node
 /// reports the terminal result of an attempt for a delivery it
 /// mirrored, so the hub's task learns the execution outcome.
 ///
@@ -397,7 +397,7 @@ pub(crate) async fn delivery_report(
     }
 
     // Keep the stored blob consistent with the row and preserve the
-    // record (H-13): the envelope, metadata, and history survive; only
+    // record: the envelope, metadata, and history survive; only
     // the status transitions.
     let mut reported = payload;
     reported["status"]["state"] = serde_json::Value::String(match body.state.as_str() {

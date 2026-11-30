@@ -1,6 +1,6 @@
-//! Wave-5 UI regressions: alias clearing (UI-09), atomic peer PATCH
-//! (UI-10), operator membership at room creation (UI-18), and
-//! hub-owned mutations refused on connected nodes (UI-08).
+//! UI regressions: alias clearing, atomic peer PATCH, operator
+//! membership at room creation, and hub-owned mutations refused on
+//! connected nodes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
@@ -27,7 +27,7 @@ fn patch(url: &str, body: serde_json::Value) -> reqwest::RequestBuilder {
         .json(&body)
 }
 
-/// UI-09: an explicit `{"alias": null}` CLEARS the alias (the normal
+/// An explicit `{"alias": null}` CLEARS the alias (the normal
 /// UI path must be able to remove one), and the roster readback
 /// confirms it.
 #[tokio::test]
@@ -66,7 +66,7 @@ async fn alias_can_be_cleared_with_an_explicit_null() {
     let _ = ui.shutdown.send(());
 }
 
-/// UI-10: an invalid status must not leave a partial alias mutation,
+/// An invalid status must not leave a partial alias mutation,
 /// and an alias-only patch for an unknown peer is a 404 — never a 200.
 #[tokio::test]
 async fn peer_patch_validates_before_mutating_and_404s_unknown_targets() {
@@ -111,7 +111,7 @@ async fn peer_patch_validates_before_mutating_and_404s_unknown_targets() {
     let _ = ui.shutdown.send(());
 }
 
-/// UI-18: a room the operator is not a member of cannot be created —
+/// A room the operator is not a member of cannot be created —
 /// every UI post is authored as `operator`, so such a room would
 /// present a composer that can only fail.
 #[tokio::test]
@@ -144,7 +144,7 @@ async fn room_creation_requires_the_operator() {
     let _ = ui.shutdown.send(());
 }
 
-/// UI-08: on a hub-connected node, hub-owned mutations (conversation
+/// On a hub-connected node, hub-owned mutations (conversation
 /// name, peer alias) are refused with 409 instead of reporting success
 /// for writes the next authoritative snapshot erases.
 #[tokio::test]

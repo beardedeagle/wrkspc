@@ -46,7 +46,7 @@ pub struct SessionConfig {
 struct PeerSession {
     binding: SessionBinding,
     /// The session handle (its `closed` watch drives dead-session
-    /// eviction — E04/H-15).
+    /// eviction).
     handle: SessionHandle,
     /// The loopback HTTP listener task for `mcp_http` peers.
     http_task: Option<ListenerTask>,
@@ -59,7 +59,7 @@ struct PeerSession {
 /// so listener cleanup cannot live in error branches. This guard
 /// aborts the task whenever its owner is dropped, and ownership moves
 /// into the cached [`PeerSession`] only once every awaited setup step
-/// has succeeded (E10).
+/// has succeeded.
 #[derive(Debug)]
 struct ListenerTask(Option<tokio::task::JoinHandle<()>>);
 
@@ -197,7 +197,7 @@ impl Inner {
             if session.is_closed() {
                 // A dead cached session must be evicted, never
                 // re-promoted: every prompt to it would go unknown and
-                // presence would keep reporting connected (E04/H-15).
+                // presence would keep reporting connected.
                 tracing::warn!(
                     %peer_id,
                     reason = %session.handle.closed().borrow().as_deref().unwrap_or("unknown"),
@@ -235,7 +235,7 @@ impl Inner {
         }
         // The admission decision must be made AFTER the lock: the
         // previous holder may have failed while this lookup was queued
-        // and set a backoff deadline that must now govern (E10).
+        // and set a backoff deadline that must now govern.
         if let Some((deadline, _)) = self.backoff.lock().await.get(peer_id)
             && Instant::now() < *deadline
         {
@@ -351,7 +351,7 @@ async fn spawn_session(
         if !status.success() {
             // A registration that exits nonzero must not be reported as
             // success: the session would look healthy with no usable
-            // wrkspc tools (E10).
+            // wrkspc tools.
             return Err(format!(
                 "agy mcp add exited {} for {}",
                 status, config.peer_id
@@ -378,7 +378,7 @@ async fn spawn_session(
         // dispatcher deadline-bounds the whole lookup and drops the
         // future on timeout — so the listener's lifetime rides this
         // guard instead of the error branches below: dropping the
-        // future aborts the task and closes the bound port (E10).
+        // future aborts the task and closes the bound port.
         let guard = ListenerTask(Some(task));
         let session_id = match handle
             .new_session_with_mcp(config.cwd.clone(), Vec::new())
@@ -521,7 +521,7 @@ mod tests {
     // A lookup queued behind a failing spawn must re-check backoff
     // AFTER acquiring the per-peer spawn lock: the first holder fails
     // and sets the backoff deadline while the second waits, so the
-    // pre-lock admission check was already stale (E10).
+    // pre-lock admission check was already stale.
     #[tokio::test]
     async fn queued_lookup_rechecks_backoff_after_the_spawn_lock() {
         let dir = std::env::temp_dir().join(format!(
@@ -620,7 +620,7 @@ mod tests {
 
     /// Presence must derive connected state from cached session health,
     /// not map membership: a dead cached session advertises
-    /// disconnected without waiting for an evicting lookup (E10).
+    /// disconnected without waiting for an evicting lookup.
     #[tokio::test]
     async fn dead_cached_session_reports_disconnected_presence() {
         let store = Store::open_in_memory("registry-presence-test")

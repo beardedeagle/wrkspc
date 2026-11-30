@@ -90,7 +90,7 @@ runs:
         ZIG_VERSION: ${{ inputs.zig-version }}
       run: | # zizmor: ignore[github-env]
         set -euo pipefail
-        # Probe by RUNNING the binary, not `command -v` (T12): an
+        # Probe by RUNNING the binary, not `command -v`: an
         # ambient copy of any other version must not win silently.
         # The pinned install dir is prepended to GITHUB_PATH so the
         # real pinned binary shadows whatever was already there.
@@ -136,7 +136,7 @@ runs:
         install -d "$HOME/.local/zig"
         cp -r "$temporary/zig-${zig_platform}-${ZIG_VERSION}/." "$HOME/.local/zig/"
         echo "$HOME/.local/zig" >> "$GITHUB_PATH"
-        # Recheck the SELECTED executable after installation (T12).
+        # Recheck the SELECTED executable after installation.
         "$HOME/.local/zig/zig" version
         [[ "$("$HOME/.local/zig/zig" version)" == "$ZIG_VERSION" ]] || {
           echo "zig: installed binary reports the wrong version" >&2
@@ -157,7 +157,7 @@ runs:
           if [[ -n "${GITHUB_PATH:-}" ]]; then
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           fi
-          # Recheck the selected executable (T12).
+          # Recheck the selected executable.
           "$HOME/.cargo/bin/cargo-zigbuild" --version
           "$HOME/.cargo/bin/cargo-zigbuild" --version | grep -q "$CARGO_ZIGBUILD_VERSION" || {
             echo "cargo-zigbuild: installed binary reports the wrong version" >&2

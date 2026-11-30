@@ -101,7 +101,7 @@ osv: _osv-scanner
 
 # Exercise the OSV gate's scanner failures and exception policy without
 # network access. The suite's assertions run under jq, so the tool is
-# provisioned explicitly (T14) instead of depending on an ambient copy.
+# provisioned explicitly instead of depending on an ambient copy.
 test-osv: _jq
     sh .github/scripts/audit-test.sh
 
@@ -139,7 +139,7 @@ quality: fmt-check check clippy clippy-release clippy-linux test no-user-paths d
 # CI battery (house naming): the gate GitHub's ci.yml runs on every
 # push and PR. Kept deliberately lighter than `quality`; the full
 # battery gates releases and the security workflow. test-osv rides
-# here too (T14): scanner-failure and exception-expiry policy must
+# here too: scanner-failure and exception-expiry policy must
 # fail closed on every PR, not only during releases.
 ci-rust: fmt-check clippy clippy-release clippy-linux build test test-osv
 
@@ -265,7 +265,7 @@ no-user-paths:
         echo "no-user-paths FAILED: artifact not found at $binary (is the profile set correctly?)"
         exit 1
     fi
-    # Extraction is a separately checked command (T10): a failing
+    # Extraction is a separately checked command: a failing
     # `strings` must FAIL the gate, never certify an unscanned binary.
     if ! extracted=$(mktemp); then
         echo "no-user-paths FAILED: cannot create the extraction temp file"
@@ -377,7 +377,7 @@ build-matrix level target="native":
                 case "$(uname -m)" in
                     # APPEND, never replace: the justfile-level
                     # RUSTFLAGS carry the path-remapping policy, and a
-                    # plain export would silently drop it (T09).
+                    # plain export would silently drop it.
                     arm64|aarch64) export RUSTFLAGS="${RUSTFLAGS:-} -C target-cpu=native" ;;
                     *)             export RUSTFLAGS="${RUSTFLAGS:-} -C target-cpu=x86-64-v3" ;;
                 esac
@@ -459,7 +459,7 @@ deploy-node $host="":
         elif [[ -n "$old" ]]; then
             pkill -f '[w]rkspc node run' || true
         fi
-        # Readiness is a NODE-specific handshake (T13): the old pid must
+        # Readiness is a NODE-specific handshake: the old pid must
         # be gone AND a NEW process must OWN the UI listener — an
         # unrelated process (a hub, another node) serving the port must
         # never certify this deploy. lsof names the listener owner; the
@@ -593,7 +593,7 @@ release-sign:
 # shape-checked before any use — nothing is interpolated into the
 # script text ahead of validation. The SHA is the exact commit the
 # packaged binaries were built from — the release is anchored to IT,
-# never to the default branch's head (T11): a dispatch that raced new
+# never to the default branch's head: a dispatch that raced new
 # commits must not tag them.
 release-publish:
     #!/usr/bin/env bash

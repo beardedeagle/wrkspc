@@ -284,7 +284,7 @@ fn mtls_hub_requests_certs_and_route_gates_the_bare_client() {
 }
 
 /// Revocation bites an ESTABLISHED connection: the deny gate is
-/// per-request (H-11), so banning a peer denies its NEXT request over
+/// per-request, so banning a peer denies its NEXT request over
 /// the same pooled connection — not just fresh handshakes.
 #[test]
 fn revocation_denies_the_next_request_on_a_pooled_connection() {

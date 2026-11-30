@@ -19,8 +19,8 @@ pub(crate) async fn list_peers(
 #[derive(serde::Deserialize)]
 pub(crate) struct PatchPeerBody {
     /// The new display alias. Absent = untouched; explicit `null` =
-    /// CLEAR (UI-09 — Serde's default `Option<Option<_>>` collapses
-    /// null into "absent", which made clearing impossible); a value =
+    /// CLEAR: Serde's default `Option<Option<_>>` collapses
+    /// null into "absent", which made clearing impossible; a value =
     /// set.
     #[serde(default, deserialize_with = "deserialize_alias_patch")]
     alias: Option<Option<String>>,
@@ -58,7 +58,7 @@ pub(crate) async fn patch_peer(
             Json(json!({ "error": "nothing to change" })),
         ));
     }
-    // VALIDATE EVERYTHING BEFORE ANY WRITE (UI-10): a bad status must
+    // VALIDATE EVERYTHING BEFORE ANY WRITE: a bad status must
     // never leave a partial alias mutation committed, and a missing
     // target is 404 — never a 200 with no effect.
     let status = match body.status.as_deref() {
@@ -77,7 +77,7 @@ pub(crate) async fn patch_peer(
         ));
     }
     // The alias value is validated up front too (missing = untouched,
-    // explicit null = CLEAR, value = set — UI-09 distinguishes them).
+    // explicit null = CLEAR, value = set).
     let alias_value = match &body.alias {
         None => None, // field absent: no alias change
         Some(Some(alias)) => {
@@ -107,7 +107,7 @@ pub(crate) async fn patch_peer(
     if let Some(alias) = alias_value {
         // A hub-connected node mirrors hub-owned alias state: the next
         // authoritative snapshot would silently overwrite this write
-        // (UI-08), so it is refused loudly instead of reporting
+        // so it is refused loudly instead of reporting
         // success for state that cannot persist.
         if !state.hub_role && state.hub_connected {
             return Err((
@@ -148,7 +148,7 @@ pub(crate) async fn patch_peer(
         // status change: bans add the peer's serial, restores remove
         // only that peer's revocation reason — a shared host
         // certificate stays denied while any peer remains banned, and
-        // the set can never diverge from the store (H-11). The
+        // the set can never diverge from the store. The
         // `--revoke-list` floor is preserved: store re-syncs add to
         // it, never replace it.
         if let Some(deny) = &state.deny {

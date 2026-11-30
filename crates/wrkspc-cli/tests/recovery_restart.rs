@@ -139,7 +139,7 @@ fn assert_prompt_count(path: &Path, expected: usize, why: &str) {
 /// A harness crash mid-turn surfaces as an unknown attempt; new work for
 /// that recipient is blocked until the operator reconciles the unknown.
 ///
-/// This is the H-6 contract: an undeterminable outcome quarantines the
+/// This is the quarantine contract: an undeterminable outcome quarantines the
 /// recipient session-wide (the same recipient's queued work must not
 /// run until a human reconciles the record), not merely the one intent.
 #[test]
@@ -199,7 +199,7 @@ fn harness_death_marks_the_attempt_unknown_and_recovers() {
                 .expect("one recipient");
             assert_ne!(
                 delivery["state"], "delivered",
-                "H-6: the recipient is quarantined, so the queued turn must not \
+                "the recipient is quarantined, so the queued turn must not \
                  dispatch until the unknown is reconciled; delivery: {found:#?}"
             );
             queued = Some(found);
@@ -288,7 +288,7 @@ fn node_kill_mid_turn_reconciles_unknown_on_restart() {
 
     // Delivery of that message stays unresolved (visible, operator-owned).
     // A fresh turn for the SAME recipient is blocked while the unknown is
-    // unresolved (H-6): it queues but must not dispatch. Poll until the
+    // unresolved: it queues but must not dispatch. Poll until the
     // queued delivery is visible, then hold the assertion for three
     // seconds AFTER visibility — a slow dispatcher must not false-green
     // the quarantine check.
@@ -308,7 +308,7 @@ fn node_kill_mid_turn_reconciles_unknown_on_restart() {
                 .expect("one recipient");
             assert_ne!(
                 delivery["state"], "delivered",
-                "H-6: the recipient is quarantined, so the queued turn must not \
+                "the recipient is quarantined, so the queued turn must not \
                  dispatch until the unknown is reconciled; delivery: {found:#?}"
             );
             queued = Some(found);

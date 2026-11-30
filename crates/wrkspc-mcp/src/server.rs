@@ -90,7 +90,7 @@ pub struct ReportWorkParams {
 /// stdio connections are bound by process ownership, HTTP connections by
 /// the listener's token allowlist. The store's own membership checks still
 /// enforce conversation boundaries.
-/// Peer-scoped store handle (C1-B): the compile-time surface one MCP
+/// Peer-scoped store handle: the compile-time surface one MCP
 /// server may touch for ITS authenticated peer. The docs promise an
 /// agent can do "exactly the tool surface wrkspc registers" — this
 /// type IS that promise, and it hosts the member-checked reads

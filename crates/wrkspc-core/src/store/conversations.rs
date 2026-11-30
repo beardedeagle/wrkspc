@@ -2,12 +2,17 @@
 
 use super::Store;
 use crate::error::{Result, StoreError};
+use crate::store::SYSTEM_MAX_ROOM_RECIPIENTS;
 use chrono::Utc;
 use sqlx::Row;
 use uuid::Uuid;
 
 impl Store {
-    /// Creates a conversation and enrols `members` in it.
+    /// Creates a conversation and enrols `members` in it. The room's
+    /// recipient cap defaults to the system ceiling
+    /// ([`crate::store::SYSTEM_MAX_ROOM_RECIPIENTS`]); use
+    /// [`create_conversation_with_cap`](Store::create_conversation_with_cap)
+    /// to choose a tighter value at creation.
     ///
     /// # Errors
     ///
@@ -15,6 +20,28 @@ impl Store {
     /// exist (a typed error instead of a raw FK violation), and
     /// [`crate::error::StoreError::Db`] on failure.
     pub async fn create_conversation(&self, members: &[&str]) -> Result<String> {
+        self.create_conversation_with_cap(members, SYSTEM_MAX_ROOM_RECIPIENTS as u32)
+            .await
+    }
+
+    /// Creates a conversation with an explicit recipient cap: the
+    /// largest number of distinct recipients any single post in the
+    /// room may target (an explicit directed list or the implied
+    /// whole-room fan-out). The cap must lie in `1..=` the system
+    /// ceiling ([`crate::store::SYSTEM_MAX_ROOM_RECIPIENTS`]); anything
+    /// else is refused as [`StoreError::InvalidRecipientCap`].
+    pub async fn create_conversation_with_cap(
+        &self,
+        members: &[&str],
+        max_recipients: u32,
+    ) -> Result<String> {
+        let ceiling = SYSTEM_MAX_ROOM_RECIPIENTS as u32;
+        if !(1..=ceiling).contains(&max_recipients) {
+            return Err(StoreError::InvalidRecipientCap {
+                cap: max_recipients,
+                max: ceiling,
+            });
+        }
         let id = Uuid::new_v4().to_string();
         let now = Utc::now().to_rfc3339();
         let mut tx = self.pool.begin().await?;
@@ -39,9 +66,10 @@ impl Store {
                 });
             }
         }
-        sqlx::query("INSERT INTO conversations (id, created_at) VALUES (?, ?)")
+        sqlx::query("INSERT INTO conversations (id, created_at, max_recipients) VALUES (?, ?, ?)")
             .bind(&id)
             .bind(&now)
+            .bind(max_recipients)
             .execute(&mut *tx)
             .await?;
         for member in &unique {
@@ -66,7 +94,7 @@ impl Store {
     ///
     /// Membership on an EXISTING room is never re-granted here: the hub
     /// snapshot is the authority, and a stale queued delivery must not
-    /// re-enrol a peer the operator removed (H-12). Only the
+    /// re-enrol a peer the operator removed. Only the
     /// authoritative mirror ([`Store::mirror_conversations`]) and local
     /// creation add members.
     ///
@@ -201,7 +229,7 @@ impl Store {
     ///
     /// The conversation's remote delivery tasks are deleted by the
     /// conversation's committed message ids — never by treating the
-    /// requested string as a host queue id (H-8: a host id must not
+    /// requested string as a host queue id: a host id must not
     /// wipe an unrelated host's queue, and deleting a room must not
     /// leave its remote tasks live).
     ///
@@ -414,8 +442,8 @@ impl Store {
     /// Nodes learn rooms from deliveries; this fills in the rest — the room set,
     /// its members, and the operator's name — so a room list agrees across
     /// machines. Membership is AUTHORITATIVE: a member the hub omits was
-    /// removed and its local read/write grant is revoked here (H-12 —
-    /// a successful snapshot is a removal, not a fetch failure). Rooms
+    /// removed and its local read/write grant is revoked here — a
+    /// successful snapshot is a removal, not a fetch failure. Rooms
     /// the hub omits stay as the node last knew them: a node that
     /// missed one poll must not lose a transcript, and node-local rooms
     /// are never touched.
@@ -432,12 +460,15 @@ impl Store {
         let mut tx = self.pool.begin().await?;
         for conversation in conversations {
             sqlx::query(
-                "INSERT INTO conversations (id, name, created_at) VALUES (?, ?, ?)
-                 ON CONFLICT(id) DO UPDATE SET name = excluded.name",
+                "INSERT INTO conversations (id, name, created_at, max_recipients)
+                 VALUES (?, ?, ?, ?)
+                 ON CONFLICT(id) DO UPDATE SET name = excluded.name,
+                   max_recipients = excluded.max_recipients",
             )
             .bind(&conversation.id)
             .bind(&conversation.name)
             .bind(&conversation.created_at)
+            .bind(conversation.max_recipients)
             .execute(&mut *tx)
             .await?;
             for member in &conversation.members {

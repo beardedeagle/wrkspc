@@ -22,6 +22,18 @@ pub struct ConversationView {
     pub created_at: String,
     /// Member peer ids.
     pub members: Vec<String>,
+    /// The room's recipient cap: the largest number of distinct
+    /// recipients a single post may target. Chosen at creation; the
+    /// system ceiling when none was chosen. Defaults on the wire so a
+    /// node speaking to an older hub still deserializes.
+    #[serde(default = "default_room_cap")]
+    pub max_recipients: u32,
+}
+
+/// Serde fallback for [`ConversationView::max_recipients`] when an
+/// older hub omits the field (pre-per-room-cap snapshots).
+fn default_room_cap() -> u32 {
+    crate::store::SYSTEM_MAX_ROOM_RECIPIENTS as u32
 }
 
 /// A message's delivery to one recipient.
@@ -80,6 +92,7 @@ impl Store {
     pub async fn list_conversations(&self) -> Result<Vec<ConversationView>> {
         let rows = sqlx::query(
             "SELECT c.id AS id, c.name AS name, c.created_at AS created_at,
+                    c.max_recipients AS max_recipients,
                     cm.peer_id AS member_id
              FROM conversations c
              LEFT JOIN conversation_members cm ON cm.conversation_id = c.id
@@ -104,6 +117,7 @@ impl Store {
                     id,
                     name: row.get("name"),
                     created_at: row.get("created_at"),
+                    max_recipients: row.get("max_recipients"),
                     members: Vec::new(),
                 });
             }
@@ -156,7 +170,7 @@ impl Store {
 
     /// The latest `window` messages of a conversation, oldest first,
     /// with their delivery rows — the transcript's initial bounded
-    /// load (UI-19). A client that would otherwise page an entire
+    /// load. A client that would otherwise page an entire
     /// room into memory at startup only ever sees this window, and
     /// can request the full list on demand.
     ///

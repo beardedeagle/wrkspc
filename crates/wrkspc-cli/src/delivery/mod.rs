@@ -45,7 +45,7 @@ pub(crate) struct AckRequest {
     instance_id: String,
 }
 
-/// The attempt-outcome report body (H-10): the node reports a terminal
+/// The attempt-outcome report body: the node reports a terminal
 /// attempt state for a hub-originated delivery it mirrored, so the
 /// hub's task learns the execution result.
 #[derive(Deserialize)]

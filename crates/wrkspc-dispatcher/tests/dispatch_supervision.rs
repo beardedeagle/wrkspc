@@ -1,6 +1,5 @@
-//! Wave-3 supervision drills: session-id collision (E08), nonresponsive
-//! adapter (E03/H-14), panicked drive reconciliation (E07), and
-//! broadcast-lag capture gaps (E06/H-16).
+//! Supervision drills: session-id collision, a nonresponsive adapter,
+//! panicked drive reconciliation, and broadcast-lag capture gaps.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
@@ -82,7 +81,7 @@ fn spawn_dispatcher(
     (shutdown_tx, handle)
 }
 
-/// E08: two independent adapters may return the same session id. The
+/// Two independent adapters may return the same session id. The
 /// busy gate is keyed by PEER id, so a held turn for peer A must not
 /// block peer B's dispatch — the collision must not conflate sessions.
 #[tokio::test]
@@ -120,7 +119,7 @@ async fn shared_session_ids_do_not_serialize_distinct_peers() {
     let _ = shutdown.send(());
 }
 
-/// E03/H-14: a provider whose lookup never returns must not block the
+/// A provider whose lookup never returns must not block the
 /// dispatcher's command loop. Cancel keeps being serviced, shutdown
 /// completes, and the claim task is abandoned at the deadline.
 #[tokio::test]
@@ -166,7 +165,7 @@ async fn nonresponsive_lookup_does_not_block_cancel_or_shutdown() {
     let _ = shutdown_tx.send(());
 }
 
-/// E07: a drive task that panics reconciles its attempt as unknown —
+/// A drive task that panics reconciles its attempt as unknown —
 /// the session is freed by the guard, but the attempt is blocked until
 /// the operator decides, and the failure is visible in the feed.
 #[tokio::test]
@@ -250,7 +249,7 @@ async fn panicked_drive_reconciles_the_attempt_unknown() {
     let _ = shutdown.send(());
 }
 
-/// E06/H-16: an adapter emitting faster than the receiver drains must
+/// An adapter emitting faster than the receiver drains must
 /// leave a visible capture gap — never a silent truncation.
 #[tokio::test]
 async fn broadcast_lag_commits_a_capture_gap_and_keeps_recording() {
@@ -345,7 +344,7 @@ impl SessionDriver for SharedBurstDriver {
     }
 }
 
-/// E09: operator guidance is marked delivered only after a prompt
+/// Operator guidance is marked delivered only after a prompt
 /// resolves with a terminal stop reason. A turn that fails before the
 /// send leaves the guidance undelivered so the next usable turn
 /// re-rides it; a successful turn consumes it.

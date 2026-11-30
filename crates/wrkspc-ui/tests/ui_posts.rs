@@ -278,7 +278,23 @@ async fn unknown_attempts_surface_and_reconcile() {
 #[tokio::test]
 async fn directed_post_rejects_recipient_lists_over_the_cap() {
     let ui = spawn_ui().await;
-    let conversation = ui.conversation_id().await;
+    // A room capped at 32: the requested list is refused at the shared
+    // store fence before any resolution or commit.
+    let mut members: Vec<String> = vec!["operator".to_string()];
+    for index in 0..33 {
+        let peer_id = format!("peer{index}");
+        ui.store
+            .ensure_peer(&peer_id, &peer_id, "harness")
+            .await
+            .unwrap();
+        members.push(peer_id);
+    }
+    let member_refs: Vec<&str> = members.iter().map(String::as_str).collect();
+    let conversation = ui
+        .store
+        .create_conversation_with_cap(&member_refs, 32)
+        .await
+        .unwrap();
 
     let recipients: Vec<String> = (0..33).map(|index| format!("peer{index}")).collect();
     let res = ui
@@ -445,7 +461,11 @@ async fn oversized_fanout_room_post_is_refused_with_400() {
     }
     members.insert(0, "operator".to_string());
     let member_refs: Vec<&str> = members.iter().map(String::as_str).collect();
-    let conversation = ui.store.create_conversation(&member_refs).await.unwrap();
+    let conversation = ui
+        .store
+        .create_conversation_with_cap(&member_refs, 32)
+        .await
+        .unwrap();
 
     let res = ui
         .client()
@@ -568,5 +588,85 @@ async fn explicit_empty_recipients_without_mentions_addresses_nobody() {
         recipients.is_empty(),
         "an explicit empty list with no mentions must address nobody: {recipients:?}"
     );
+    let _ = ui.shutdown.send(());
+}
+
+/// A room created without a cap carries the system ceiling: a 40-member
+/// fan-out that the old fixed ceiling refused now commits with an
+/// execution intent for every member besides the operator.
+#[tokio::test]
+async fn uncapped_room_fans_out_beyond_the_old_ceiling() {
+    let ui = spawn_ui().await;
+    let mut members: Vec<String> = vec!["operator".to_string()];
+    for index in 0..40 {
+        let peer_id = format!("peer{index}");
+        ui.store
+            .ensure_peer(&peer_id, &peer_id, "harness")
+            .await
+            .unwrap();
+        members.push(peer_id);
+    }
+    let member_refs: Vec<&str> = members.iter().map(String::as_str).collect();
+    let conversation = ui.store.create_conversation(&member_refs).await.unwrap();
+
+    let res = ui
+        .client()
+        .post(format!(
+            "{}/api/conversations/{conversation}/messages",
+            ui.base
+        ))
+        .bearer_auth(TOKEN)
+        .json(&serde_json::json!({ "content": "everyone listens" }))
+        .send()
+        .await
+        .unwrap();
+    assert!(res.status().is_success(), "status: {}", res.status());
+
+    // 40 members besides the operator each hold an execution intent.
+    assert_eq!(ui.store.due_intents().await.unwrap().len(), 40);
+    let _ = ui.shutdown.send(());
+}
+
+/// The creation route refuses caps outside 1..=1024 with a 422 and
+/// accepts the bounds themselves.
+#[tokio::test]
+async fn creation_rejects_caps_outside_the_allowed_range() {
+    let ui = spawn_ui_hub().await;
+    for cap in [0u32, 1025] {
+        let res = ui
+            .client()
+            .post(format!("{}/api/conversations", ui.base))
+            .bearer_auth(TOKEN)
+            .json(&serde_json::json!({
+                "members": ["operator", "agent"],
+                "max_recipients": cap,
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            res.status(),
+            reqwest::StatusCode::UNPROCESSABLE_ENTITY,
+            "cap {cap} must be refused"
+        );
+    }
+    for cap in [1u32, 1024] {
+        let res = ui
+            .client()
+            .post(format!("{}/api/conversations", ui.base))
+            .bearer_auth(TOKEN)
+            .json(&serde_json::json!({
+                "members": ["operator", "agent"],
+                "max_recipients": cap,
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            res.status(),
+            reqwest::StatusCode::CREATED,
+            "cap {cap} must be accepted"
+        );
+    }
     let _ = ui.shutdown.send(());
 }

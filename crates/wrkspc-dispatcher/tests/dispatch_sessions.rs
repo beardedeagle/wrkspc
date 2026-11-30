@@ -495,9 +495,8 @@ async fn concurrent_turns_in_one_conversation_do_not_duplicate_guidance() {
 
 /// Real stdio adapters send the terminal response BEFORE their trailing
 /// update. A chunk emitted just after the stop reason must still land
-/// in the feed — never silently dropped (H-16 completion; the fixture
-/// models the real ordering, which the in-memory fake previously
-/// reversed).
+/// in the feed — never silently dropped (the fixture models the real
+/// ordering, which the in-memory fake previously reversed).
 #[tokio::test]
 async fn trailing_chunk_after_the_terminal_response_is_not_dropped() {
     let harness = spawn_harness(Mode::RespondThenChunk(StopReason::EndTurn), true).await;

@@ -12,9 +12,9 @@
 //!
 //! The central run loop never awaits adapter work: claim-and-drive tasks
 //! run in a [`JoinSet`], so a nonresponsive adapter delays only its own
-//! peer's queue while cancel/shutdown keep being serviced (E03/H-14).
+//! peer's queue while cancel/shutdown keep being serviced.
 //!
-//! Reviewed invariant-panic policy (T05): `lock_state` panics ONLY when
+//! Reviewed invariant-panic policy: `lock_state` panics ONLY when
 //! the dispatch-state mutex is poisoned (a task panicked mid-mutation);
 //! recovering possibly torn state would corrupt the busy gate and the
 //! in-flight tracking, so the panic is deliberate and scoped to that
@@ -115,7 +115,7 @@ struct DispatchState {
     ///
     /// Keyed by PEER id, not the adapter-provided session id: session
     /// ids are adapter-chosen strings that independent adapters may
-    /// repeat (E08) — a peer's session is unique on this node, so the
+    /// repeat — a peer's session is unique on this node, so the
     /// peer id is the collision-proof serialization key.
     busy_peers: HashSet<String>,
     /// In-flight turns by attempt id.
@@ -272,7 +272,7 @@ impl Dispatcher {
     /// On entry, open attempts left by a previous run are marked unknown
     /// (restart reconciliation). Claim-and-drive tasks run in a
     /// [`JoinSet`]: completions are reaped continuously (one task record
-    /// per finished turn, never one per historical turn — E07) and a
+    /// per finished turn, never one per historical turn) and a
     /// panicked drive is attributed to its attempt and reconciled as
     /// unknown instead of silently freeing the session.
     ///
@@ -347,7 +347,7 @@ impl Dispatcher {
     /// Reaps one finished claim-and-drive task: a clean completion needs
     /// nothing (the drive wrote its terminal state); a reported failure
     /// or a panicked task reconciles the attempt as unknown so it is
-    /// visible and blocked until the operator decides (E07).
+    /// visible and blocked until the operator decides.
     async fn reap_drive(&self, joined: Option<JoinedDrive>) {
         let Some(joined) = joined else { return };
         match joined {
@@ -396,7 +396,7 @@ impl Dispatcher {
 
     /// One claim sweep: enumerates due intents and spawns a claim-and-
     /// drive task for each. The central loop never awaits adapter work —
-    /// each task performs its own deadline-bounded lookup (E03/H-14).
+    /// each task performs its own deadline-bounded lookup.
     async fn claim_due(&mut self, tasks: &mut JoinSet<DriveOutput>) {
         let Ok(due) = self
             .store
@@ -440,7 +440,7 @@ impl Dispatcher {
         let cancel_timeout = self.config.cancel_timeout;
         tasks.spawn(async move {
             // Panics inside the drive are attributed to the attempt and
-            // reconciled as unknown inside `claim_and_drive` (E07): no
+            // reconciled as unknown inside `claim_and_drive`: no
             // panicking drive task ever frees its session silently.
             let release_state = Arc::clone(&state);
             let result = claim_and_drive(
@@ -558,7 +558,7 @@ async fn claim_and_drive(
     // attempt. The lookup runs outside the state lock (it may spawn a
     // session); the busy insert itself stays lock-serialized. The
     // lookup is deadline-bounded so a nonresponsive adapter cannot
-    // hold this task (and only this task) forever (E03/H-14).
+    // hold this task (and only this task) forever.
     let binding = match tokio::time::timeout(lookup_timeout, provider.lookup(&intent.recipient_id))
         .await
     {
@@ -621,7 +621,7 @@ async fn claim_and_drive(
             None => None, // no binding: the drive task marks unknown
             Some(binding) => {
                 // Keyed by peer id: adapter session ids are not
-                // collision-proof across independent adapters (E08).
+                // collision-proof across independent adapters.
                 let recipient = intent.recipient_id.clone();
                 let session_id = binding.session_id.clone();
                 if state_guard.busy_peers.insert(recipient.clone()) {
@@ -682,7 +682,7 @@ async fn claim_and_drive(
         }
     }
     // Panics inside the drive are attributed to the claim and
-    // reconciled as unknown (E07): the guard still frees the session,
+    // reconciled as unknown: the guard still frees the session,
     // but the attempt is blocked until the operator decides.
     let result = std::panic::AssertUnwindSafe(drive_intent(
         drive::DriveContext {
