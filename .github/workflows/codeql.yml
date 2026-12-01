@@ -45,7 +45,7 @@ jobs:
 
       # autobuild runs `cargo build` for Rust under the CodeQL extractor.
       - name: Autobuild
-        uses: github/codeql-action/autobuild@9418214df1f2c4b8128c770156c409013b07d6b9 # v3
+        uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934 # v3
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@9418214df1f2c4b8128c770156c409013b07d6b9 # v3
