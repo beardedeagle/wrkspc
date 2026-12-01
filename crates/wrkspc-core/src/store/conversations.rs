@@ -268,9 +268,9 @@ impl Store {
             return Ok(false);
         }
 
-        // The room's delivery-task ids: deterministic for current rows
-        // and envelope-matched for legacy random-id rows — both keyed
-        // on the conversation's CURRENT committed message ids.
+        // The room's delivery-task ids: deterministic for its committed
+        // (message, recipient) pairs, keyed on the conversation's
+        // current committed message ids.
         let pairs: Vec<(String, String)> = sqlx::query(
             "SELECT r.message_id, r.peer_id
              FROM message_recipients r
@@ -283,12 +283,6 @@ impl Store {
         .into_iter()
         .map(|r| (r.get("message_id"), r.get("peer_id")))
         .collect();
-        let mut message_ids: Vec<String> = Vec::new();
-        for (message_id, _) in &pairs {
-            if !message_ids.contains(message_id) {
-                message_ids.push(message_id.clone());
-            }
-        }
 
         // Outcome-ledger rows reference attempts without a cascade and
         // are populated by the normal hub outcome-reporting loop: they
@@ -350,8 +344,7 @@ impl Store {
             .await?;
         // The room's delivery tasks (claims first, then rows): the
         // deterministic ids of this room's committed (message,
-        // recipient) pairs, plus any legacy row whose envelope names
-        // one of the room's messages.
+        // recipient) pairs.
         for (message_id, recipient_peer) in &pairs {
             let task_id = crate::tasks::delivery_task_id(message_id, recipient_peer);
             sqlx::query("DELETE FROM delivery_claims WHERE task_id = ?")
@@ -360,24 +353,6 @@ impl Store {
                 .await?;
             sqlx::query("DELETE FROM a2a_tasks WHERE task_id = ?")
                 .bind(&task_id)
-                .execute(&mut *tx)
-                .await?;
-        }
-        for message_id in &message_ids {
-            let envelope = format!("%\"message_id\":\"{message_id}\"%");
-            let kind = "%\"kind\":\"delivery\"%";
-            sqlx::query(
-                "DELETE FROM delivery_claims WHERE task_id IN
-                   (SELECT task_id FROM a2a_tasks
-                    WHERE task_json LIKE ? AND task_json LIKE ?)",
-            )
-            .bind(&envelope)
-            .bind(kind)
-            .execute(&mut *tx)
-            .await?;
-            sqlx::query("DELETE FROM a2a_tasks WHERE task_json LIKE ? AND task_json LIKE ?")
-                .bind(&envelope)
-                .bind(kind)
                 .execute(&mut *tx)
                 .await?;
         }

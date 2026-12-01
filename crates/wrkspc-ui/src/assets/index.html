@@ -1919,10 +1919,7 @@ function renderEventFeed(events) {
       const p = e.payload || {};
       if (e.kind === "delivery.claimed" || e.kind === "delivery.acked") {
         const key = p.task_id || p.message_id || "?";
-        // Older claim events predate the recipient field, so a delivery's peer
-        // is taken from whichever hop reports it — usually the ack. Latching
-        // the first hop's unknown left the row reading "delivery · ?".
-        const peer = p.recipient_peer || p.peer_id || null;
+        const peer = p.recipient_peer || null;
         const state = e.kind === "delivery.acked" ? "acked" : "claimed";
         const known = lines.get(key);
         if (known) {
