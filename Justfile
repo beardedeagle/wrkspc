@@ -7,7 +7,7 @@
 # different toolchain in background shells (publish-pain #4).
 # =============================================================================
 
-toolchain := "1.99.1"
+toolchain := "1.100.1"
 
 # Pinned OSV Scanner (house battery `osv` gate; platform binary + sha256).
 osv_scanner_version := "2.7.0"

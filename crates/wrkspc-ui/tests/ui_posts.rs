@@ -627,12 +627,12 @@ async fn uncapped_room_fans_out_beyond_the_old_ceiling() {
     let _ = ui.shutdown.send(());
 }
 
-/// The creation route refuses caps outside 1..=1024 with a 422 and
+/// The creation route refuses caps outside 1..=16384 with a 422 and
 /// accepts the bounds themselves.
 #[tokio::test]
 async fn creation_rejects_caps_outside_the_allowed_range() {
     let ui = spawn_ui_hub().await;
-    for cap in [0u32, 1025] {
+    for cap in [0u32, 16385] {
         let res = ui
             .client()
             .post(format!("{}/api/conversations", ui.base))
@@ -650,7 +650,7 @@ async fn creation_rejects_caps_outside_the_allowed_range() {
             "cap {cap} must be refused"
         );
     }
-    for cap in [1u32, 1024] {
+    for cap in [1u32, 16384] {
         let res = ui
             .client()
             .post(format!("{}/api/conversations", ui.base))

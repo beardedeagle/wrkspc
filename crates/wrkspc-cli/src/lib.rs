@@ -15,6 +15,7 @@ pub mod bindings;
 pub mod bridge;
 pub mod delivery;
 pub mod harden;
+pub mod healthcheck;
 pub mod hub;
 pub mod node;
 pub mod poll;
@@ -71,6 +72,10 @@ pub enum Command {
         #[arg(long)]
         file: Option<std::path::PathBuf>,
     },
+    /// Probes a running surface's health endpoint and exits nonzero
+    /// when it does not answer (the container healthcheck role; needs
+    /// no shell or external utilities).
+    Healthcheck(healthcheck::HealthcheckArgs),
 }
 
 /// `wrkspc skill` — the harness skill installer.

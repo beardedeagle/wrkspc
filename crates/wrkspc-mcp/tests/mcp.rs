@@ -656,7 +656,7 @@ async fn hub_connected_post_mirrors_without_local_execution_intent() {
 #[tokio::test]
 async fn post_message_rejects_recipient_lists_over_the_room_cap() {
     let (store, operator, agent, _conversation, server) = seeded().await;
-    // The seeded room carries the system ceiling; a room capped at 32
+    // The seeded room carries the default cap (128); a room capped at 32
     // proves the refusal names the room's own limit.
     let conversation = store
         .create_conversation_with_cap(&[&operator, &agent], 32)

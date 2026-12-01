@@ -490,7 +490,7 @@
     <p class="explain">pick participants (operator is you — included by default). add ids not in the roster with the box below.</p>
     <div id="modal-pick"></div>
     <input id="modal-extra" type="text" placeholder="extra peer ids (comma-separated, optional)">
-    <input id="modal-cap" type="number" min="1" max="1024" placeholder="recipient cap (1-1024, default 1024)">
+    <input id="modal-cap" type="number" min="1" max="16384" placeholder="recipient cap (1-16384, default 128)">
     <div id="modal-error"></div>
     <div id="modal-actions">
       <button id="modal-cancel">cancel</button>
@@ -1413,8 +1413,8 @@ async function createConversation() {
   const capText = el("modal-cap").value.trim();
   if (capText) {
     const cap = Number(capText);
-    if (!Number.isInteger(cap) || cap < 1 || cap > 1024) {
-      el("modal-error").textContent = "recipient cap must be a whole number between 1 and 1024";
+    if (!Number.isInteger(cap) || cap < 1 || cap > 16384) {
+      el("modal-error").textContent = "recipient cap must be a whole number between 1 and 16384";
       return;
     }
     body.max_recipients = cap;
@@ -1919,10 +1919,7 @@ function renderEventFeed(events) {
       const p = e.payload || {};
       if (e.kind === "delivery.claimed" || e.kind === "delivery.acked") {
         const key = p.task_id || p.message_id || "?";
-        // Older claim events predate the recipient field, so a delivery's peer
-        // is taken from whichever hop reports it — usually the ack. Latching
-        // the first hop's unknown left the row reading "delivery · ?".
-        const peer = p.recipient_peer || p.peer_id || null;
+        const peer = p.recipient_peer || null;
         const state = e.kind === "delivery.acked" ? "acked" : "claimed";
         const known = lines.get(key);
         if (known) {

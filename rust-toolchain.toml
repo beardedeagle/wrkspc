@@ -1,5 +1,5 @@
 [toolchain]
-channel = "1.99.1"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 # No static `targets` here: rustup installs each host's own std with the
 # toolchain, and the release matrix declares the cross/std targets it

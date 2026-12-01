@@ -15,13 +15,13 @@ it); the node UI reads and follows the rooms the hub owns.
 | Route | Purpose |
 |---|---|
 | `POST /api/login` | Exchange the operator bearer token for the HttpOnly session cookie |
-| `POST /api/conversations` | Create a conversation; members must exist or the call is refused (422 on unknown members); optional `max_recipients` cap, 1–1024, default 1024 (hub role only) |
+| `POST /api/conversations` | Create a conversation; members must exist or the call is refused (422 on unknown members); optional `max_recipients` cap, 1–16384, default 128 (hub role only) |
 | `GET /api/conversations` | List conversations |
 | `GET /api/conversations/{id}` | One conversation's record |
 | `PATCH /api/conversations/{id}` | Rename a conversation |
 | `DELETE /api/conversations/{id}` | Delete a conversation |
 | `DELETE /api/conversations/{id}/members/{peer}` | Kick a peer from the conversation |
-| `POST /api/conversations/{id}/messages` | Post a message to a conversation; the recipient count is bounded by the room's cap (chosen at creation, 1–1024) |
+| `POST /api/conversations/{id}/messages` | Post a message to a conversation; the recipient count is bounded by the room's cap (chosen at creation, 1–16384) |
 | `GET /api/conversations/{id}/messages` | The conversation's message rows (redacted); `?window=N` bounds the response to the latest N; streamed turn output and reports ride the events feed |
 | `GET /api/conversations/{id}/events` | The committed event feed, cursor-resumable |
 | `GET /api/peers` | Enrolled peers and their presence |
@@ -47,7 +47,7 @@ is a window onto the same committed records the feed carries.
 Post-message recipient resolution: an explicit `recipients` list is
 validated against conversation membership and bounded by the room's
 recipient cap — chosen at creation between 1 and the system ceiling
-(1024), defaulting to the ceiling; an absent
+(16384), defaulting to 128; an absent
 field addresses every non-operator member; an explicit empty list is
 authoritative — the operator surface resolves `@mentions` in the
 content itself and submits them as the explicit list, so an empty list

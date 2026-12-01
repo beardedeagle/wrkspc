@@ -45,14 +45,15 @@ uuid = { version = "1", features = ["v4", "v5", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 
 # ACP client: keep the native process and stdio transports explicit.
-agent-client-protocol = { version = "=5.1.0", features = ["process", "stdio"] }
+agent-client-protocol = { version = "=5.6.1", features = ["process", "stdio"] }
 
-# MCP server: 3.9.0 includes the OAuth SSRF and HTTP response-body fixes
+# MCP server: 3.12.0 includes the OAuth SSRF and HTTP response-body fixes
 # (RUSTSEC-2026-0457 and RUSTSEC-2026-0462), plus the earlier transport fixes.
-rmcp = "=3.9.0"
+rmcp = "=3.12.0"
 
-# A2A SDK (D-4b pin set: keep the three crates pinned together)
-a2a-lf = "=0.4.2"
+# A2A SDK: the three crates are reviewed as one pin set; a2a-lf advanced
+# to 0.4.3 while the server and client stay at their reviewed pins.
+a2a-lf = "=0.4.3"
 a2a-server-lf = "=0.5.3"
 a2a-client-lf = "=0.2.9"
 

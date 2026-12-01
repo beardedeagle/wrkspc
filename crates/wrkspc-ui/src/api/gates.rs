@@ -75,7 +75,11 @@ pub(crate) async fn post_message(
                     ) })),
                 ));
             }
-            let mut resolved = Vec::with_capacity(requested.len());
+            // No capacity reservation: reserving from the raw request
+            // length is what the allocation-size analysis flags, and
+            // the early gate above already bounds the list. The buffer
+            // grows with the RESOLVED membership instead.
+            let mut resolved: Vec<String> = Vec::new();
             for target in requested {
                 let peer_id = state
                     .store

@@ -10,7 +10,7 @@ harness control, so the image is minimal and non-root.
 docker build -t wrkspc-hub:local .
 ```
 
-The build compiles the workspace inside a `rust:1.99.1-slim-bookworm`
+The build compiles the workspace inside a `rust:1.100.1-slim-bookworm`
 stage (matching `rust-toolchain.toml`, `--locked`, path-remapped) and
 copies the single binary into a distroless runtime (`cc-debian12`,
 digest-pinned): the binary links glibc from the runtime image — no
@@ -162,7 +162,7 @@ Release binaries for the hub image can be built from macOS with
 `--locked` itself. The raw equivalent:
 
 ```bash
-RUSTUP_TOOLCHAIN=1.99.1 cargo zigbuild --locked -p wrkspc-cli --bin wrkspc \
+RUSTUP_TOOLCHAIN=1.100.1 cargo zigbuild --locked -p wrkspc-cli --bin wrkspc \
   --target x86_64-unknown-linux-gnu --release
 ```
 

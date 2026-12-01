@@ -24,16 +24,8 @@ pub struct ConversationView {
     pub members: Vec<String>,
     /// The room's recipient cap: the largest number of distinct
     /// recipients a single post may target. Chosen at creation; the
-    /// system ceiling when none was chosen. Defaults on the wire so a
-    /// node speaking to an older hub still deserializes.
-    #[serde(default = "default_room_cap")]
+    /// default cap (128) when none was chosen.
     pub max_recipients: u32,
-}
-
-/// Serde fallback for [`ConversationView::max_recipients`] when an
-/// older hub omits the field (pre-per-room-cap snapshots).
-fn default_room_cap() -> u32 {
-    crate::store::SYSTEM_MAX_ROOM_RECIPIENTS as u32
 }
 
 /// A message's delivery to one recipient.

@@ -1475,3 +1475,44 @@ async fn default_room_accepts_fanout_below_the_system_ceiling() {
     let intents = store.due_intents().await.unwrap();
     assert_eq!(intents.len(), 33, "every member gets an execution intent");
 }
+
+/// The default cap (128) refuses room-wide fan-out to a 130-member
+/// room: the 129 non-operator recipients exceed the default limit, and
+/// the refusal names the room's cap.
+#[tokio::test]
+async fn default_room_refuses_fanout_above_the_default_cap() {
+    let store = Store::open_in_memory("test").await.unwrap();
+    store
+        .ensure_peer("operator", "operator", "human")
+        .await
+        .unwrap();
+    let mut member_ids: Vec<String> = vec!["operator".to_string()];
+    for index in 0..129 {
+        let peer_id = format!("peer{index}");
+        store
+            .ensure_peer(&peer_id, &peer_id, "harness")
+            .await
+            .unwrap();
+        member_ids.push(peer_id);
+    }
+    let member_refs: Vec<&str> = member_ids.iter().map(String::as_str).collect();
+    let conversation = store.create_conversation(&member_refs).await.unwrap();
+
+    // Room-wide fan-out is the caller's expansion: 129 explicit
+    // non-operator recipients exceed the default cap of 128.
+    let requests: Vec<RecipientRequest> = (0..129)
+        .map(|index| RecipientRequest {
+            peer_id: format!("peer{index}"),
+            execution_requested: false,
+        })
+        .collect();
+
+    let error = store
+        .accept_message(&conversation, "operator", &key(), "hello", false, &requests)
+        .await
+        .expect_err("fan-out above the default cap must be refused");
+    assert!(matches!(
+        error,
+        StoreError::TooManyRecipients { limit: 128, .. }
+    ));
+}
