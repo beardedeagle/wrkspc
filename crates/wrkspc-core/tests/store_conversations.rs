@@ -569,17 +569,17 @@ async fn creation_refuses_caps_outside_the_allowed_range() {
         .await
         .unwrap();
     let members = ["operator", "codex"];
-    for cap in [0u32, 1025] {
+    for cap in [0u32, 16385] {
         let error = store
             .create_conversation_with_cap(&members, cap)
             .await
             .expect_err("out-of-range caps must be refused");
         assert!(matches!(
             error,
-            StoreError::InvalidRecipientCap { cap: _, max: 1024 }
+            StoreError::InvalidRecipientCap { cap: _, max: 16384 }
         ));
     }
-    for cap in [1u32, 1024] {
+    for cap in [1u32, 16384] {
         let id = store
             .create_conversation_with_cap(&members, cap)
             .await
@@ -588,4 +588,26 @@ async fn creation_refuses_caps_outside_the_allowed_range() {
         let view = views.iter().find(|view| view.id == id).unwrap();
         assert_eq!(view.max_recipients, cap);
     }
+}
+
+/// A room created without an explicit cap carries the default (128),
+/// not the system ceiling.
+#[tokio::test]
+async fn creation_without_a_cap_defaults_to_128() {
+    let store = Store::open_in_memory("default-cap-test").await.unwrap();
+    store
+        .ensure_peer("operator", "operator", "human")
+        .await
+        .unwrap();
+    store
+        .ensure_peer("codex", "codex", "harness")
+        .await
+        .unwrap();
+    let id = store
+        .create_conversation(&["operator", "codex"])
+        .await
+        .unwrap();
+    let views = store.list_conversations().await.unwrap();
+    let view = views.iter().find(|view| view.id == id).unwrap();
+    assert_eq!(view.max_recipients, 128);
 }

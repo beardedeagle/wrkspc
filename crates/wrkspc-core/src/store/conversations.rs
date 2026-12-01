@@ -2,17 +2,17 @@
 
 use super::Store;
 use crate::error::{Result, StoreError};
-use crate::store::SYSTEM_MAX_ROOM_RECIPIENTS;
+use crate::store::{DEFAULT_ROOM_RECIPIENTS, SYSTEM_MAX_ROOM_RECIPIENTS};
 use chrono::Utc;
 use sqlx::Row;
 use uuid::Uuid;
 
 impl Store {
     /// Creates a conversation and enrols `members` in it. The room's
-    /// recipient cap defaults to the system ceiling
-    /// ([`crate::store::SYSTEM_MAX_ROOM_RECIPIENTS`]); use
+    /// recipient cap defaults to
+    /// [`crate::store::DEFAULT_ROOM_RECIPIENTS`]; use
     /// [`create_conversation_with_cap`](Store::create_conversation_with_cap)
-    /// to choose a tighter value at creation.
+    /// to choose any value from 1 up to the system ceiling at creation.
     ///
     /// # Errors
     ///
@@ -20,7 +20,7 @@ impl Store {
     /// exist (a typed error instead of a raw FK violation), and
     /// [`crate::error::StoreError::Db`] on failure.
     pub async fn create_conversation(&self, members: &[&str]) -> Result<String> {
-        self.create_conversation_with_cap(members, SYSTEM_MAX_ROOM_RECIPIENTS as u32)
+        self.create_conversation_with_cap(members, DEFAULT_ROOM_RECIPIENTS as u32)
             .await
     }
 

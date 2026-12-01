@@ -40,20 +40,23 @@ struct Routing<'a> {
 }
 
 /// The system ceiling on a conversation's recipient cap: the largest
-/// value an operator may choose when a room is created, and the cap
-/// applied to rooms created without an explicit value (including rows
-/// that predate per-room caps). Every acceptance path (operator UI
-/// route and MCP post-message tool) is fenced by the ROOM's cap so one
-/// post can never fan out into unbounded per-target store resolves and
-/// deliveries (CodeQL `rust/uncontrolled-allocation-size`).
-pub const SYSTEM_MAX_ROOM_RECIPIENTS: usize = 1024;
+/// value an operator may choose when a room is created. Every
+/// acceptance path (operator UI route and MCP post-message tool) is
+/// fenced by the ROOM's cap so one post can never fan out into
+/// unbounded per-target store resolves and deliveries (CodeQL
+/// `rust/uncontrolled-allocation-size`).
+pub const SYSTEM_MAX_ROOM_RECIPIENTS: usize = 16384;
+
+/// The recipient cap applied when a room is created without an
+/// explicit value: comfortably above any pilot audience, far below the
+/// amplification ceiling.
+pub const DEFAULT_ROOM_RECIPIENTS: usize = 128;
 
 impl Store {
     /// Reads the conversation's recipient cap: the value chosen at room
-    /// creation, or the system ceiling for rooms created without one
-    /// (including rows that predate per-room caps). A missing room is
-    /// the same typed [`StoreError::NotFound`] the membership asserts
-    /// would produce.
+    /// creation, or the default cap for rooms created without one. A
+    /// missing room is the same typed [`StoreError::NotFound`] the
+    /// membership asserts would produce.
     async fn room_recipient_cap(&self, conversation_id: &str) -> Result<usize> {
         let cap: Option<i64> =
             sqlx::query_scalar("SELECT max_recipients FROM conversations WHERE id = ?")
@@ -293,7 +296,7 @@ impl Store {
         // operator UI route and the MCP post-message tool funnel through
         // here, and a harness can name as many peers as the protocol lets
         // it. The bound is the ROOM's cap, chosen at creation (the
-        // system ceiling when none was chosen).
+        // default cap when none was chosen).
         let room_cap = self.room_recipient_cap(conversation_id).await?;
         if recipients.len() > room_cap {
             return Err(StoreError::TooManyRecipients {
