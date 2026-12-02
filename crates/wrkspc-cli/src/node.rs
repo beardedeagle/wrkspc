@@ -106,19 +106,14 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
     let db = canonical_db_path(&args.db)?;
     let store = Store::open(&db, "wrkspc-node").await?;
 
-    // Enrolled peers + the starter conversation (fresh databases only).
+    // Enrol the operator and the harness bindings. Conversations are
+    // never auto-created: a room exists only when it is explicitly
+    // requested through the hub.
     store.ensure_peer("operator", "operator", "human").await?;
-    let mut peer_ids = vec!["operator".to_string()];
     for binding in &bindings.binding {
         store
             .ensure_peer(&binding.peer_id, &binding.harness, "harness")
             .await?;
-        peer_ids.push(binding.peer_id.clone());
-    }
-    if store.list_conversations().await?.is_empty() {
-        let refs: Vec<&str> = peer_ids.iter().map(String::as_str).collect();
-        let conversation_id = store.create_conversation(&refs).await?;
-        tracing::info!(%conversation_id, "created starter conversation");
     }
 
     // Components share one shutdown signal; ctrl-c flips it and the
