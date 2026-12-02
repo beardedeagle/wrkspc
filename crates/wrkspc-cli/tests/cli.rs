@@ -92,3 +92,34 @@ fn unknown_flag_exits_nonzero_with_usage_on_stderr() {
         "stderr must carry the offending flag and the usage: {stderr}"
     );
 }
+
+/// The process terminator prints errors through Display, not Debug: a
+/// failing command must exit 1 with a bare `Error: ` line on stderr —
+/// Debug rendering would quote the message into `Error: "…"` and
+/// escape any embedded newlines. Regression pin for the escaped-`\n`
+/// ui-token output.
+#[test]
+fn failures_print_display_not_debug() {
+    let output = Command::cargo_bin("wrkspc")
+        .unwrap()
+        .args(["ui-token", "--db", "/nonexistent/wrkspc-test/no-token.db"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "a missing store must fail");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "the terminator exits 1, got {:?}",
+        output.status.code()
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.starts_with("Error: "),
+        "stderr must carry the Display rendering, got: {stderr:?}"
+    );
+    assert!(
+        !stderr.contains("Error: \""),
+        "the message must not be Debug-quoted, got: {stderr:?}"
+    );
+    assert!(output.stdout.is_empty(), "errors never write to stdout");
+}

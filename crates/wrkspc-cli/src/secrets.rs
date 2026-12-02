@@ -492,18 +492,23 @@ async fn resolve_ui_token_account(
         {
             [] => Err("no wrkspc UI token stored — start the node first".to_string()),
             [single] => Ok(single.clone()),
-            many => {
-                let mut message =
-                    "multiple wrkspc nodes have tokens; name one with --node:\n".to_string();
-                for account in many {
-                    message.push_str("  ");
-                    message.push_str(account.strip_prefix("wrkspc.").unwrap_or(account));
-                    message.push('\n');
-                }
-                Err(message)
-            }
+            many => Err(multiple_nodes_usage(many)),
         },
     }
+}
+
+/// The multiple-nodes guidance: one line per candidate account so the
+/// operator can copy a name verbatim into `--node`. Built with real
+/// newlines — the caller renders it through the CLI's Display error
+/// path, never a Debug dump that would escape them.
+fn multiple_nodes_usage(accounts: &[String]) -> String {
+    let mut message = "multiple wrkspc nodes have tokens; name one with --node:\n".to_string();
+    for account in accounts {
+        message.push_str("  ");
+        message.push_str(account.strip_prefix("wrkspc.").unwrap_or(account));
+        message.push('\n');
+    }
+    message
 }
 
 /// Non-macOS: the account is the 0600 token file next to the database
@@ -706,6 +711,35 @@ impl TokenStore for FileStore {
 mod tests {
     use super::resolve_ui_token;
     use std::path::PathBuf;
+
+    /// The multiple-nodes guidance must render as REAL lines — one
+    /// bare account name per line, no escaped newlines, every name
+    /// present verbatim (the regression this pins: Debug-formatting the
+    /// error escapes the newlines into one quoted line).
+    #[test]
+    fn multiple_nodes_usage_is_multi_line_and_complete() {
+        let accounts = vec![
+            "wrkspc.randys-macbook-pro".to_string(),
+            "codex-agent".to_string(),
+        ];
+        let message = super::multiple_nodes_usage(&accounts);
+        assert!(
+            message.contains("multiple wrkspc nodes have tokens; name one with --node:\n"),
+            "got: {message:?}"
+        );
+        assert!(
+            !message.contains('\\'),
+            "the message must contain real newlines, not escapes: {message:?}"
+        );
+        for account in &accounts {
+            assert!(
+                message
+                    .lines()
+                    .any(|line| line.trim() == account.strip_prefix("wrkspc.").unwrap_or(account)),
+                "account {account} missing from {message:?}"
+            );
+        }
+    }
 
     /// Two resolves against the same database must return the SAME
     /// token and leave the 0600 store file in place (CU-02): the hub
