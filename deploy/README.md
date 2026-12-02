@@ -39,6 +39,29 @@ remains the reproducibility definition and the local `just
 docker-build` path. Everything in this README — mounts, ports, TLS
 posture, observability — applies to the published image unchanged.
 
+Every published manifest is cosign keyless-signed, and carries four
+SBOM attestations over the same digest and identity: image-level
+CycloneDX and SPDX (the distroless runtime packages plus the wrkspc
+binary) and crate-level CycloneDX and SPDX generated from `Cargo.lock`
+(custom predicate types under `https://wrkspc.dev/sbom/…`). Verify
+before running:
+
+```bash
+cosign verify ghcr.io/beardedeagle/wrkspc-hub:<version> \
+  --certificate-identity-regexp 'https://github.com/beardedeagle/wrkspc/.github/workflows/.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify-attestation --type cyclonedx ghcr.io/beardedeagle/wrkspc-hub:<version>
+cosign verify-attestation --type spdx ghcr.io/beardedeagle/wrkspc-hub:<version>
+cosign verify-attestation --type custom \
+  --predicate-type https://wrkspc.dev/sbom/cargo-cyclonedx-1.6 \
+  ghcr.io/beardedeagle/wrkspc-hub:<version>
+```
+
+`just sbom` regenerates the same four documents locally into
+`output/sbom/` (image-level documents when `SBOM_IMAGE=<image-ref>` is
+set). Pulling from GHCR needs a token with `read:packages` scope even
+for public images on the anonymous path.
+
 ## Run
 
 The container expects four mounts, mirroring the wrkspc HLD's D-6
@@ -129,8 +152,11 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8083/api/health
 
 The endpoint answers 401 without a token, which still proves the
 process is serving — treat any HTTP response as healthy and a
-connection failure as unhealthy. The lab's compose overlay defines its
-healthcheck the same way from the host side.
+connection failure as unhealthy. The binary also ships a
+`wrkspc healthcheck` subcommand (`--url`, `--token-file`,
+`--timeout-secs`) that exits 0 on a 2xx — compose healthchecks can run
+it exec-form without any shell in the image, which is exactly how the
+lab's overlay probes the container.
 
 ## Standard OS paths (non-container deploys)
 
