@@ -501,6 +501,7 @@ async fn resolve_ui_token_account(
 /// operator can copy a name verbatim into `--node`. Built with real
 /// newlines — the caller renders it through the CLI's Display error
 /// path, never a Debug dump that would escape them.
+#[cfg(target_os = "macos")]
 fn multiple_nodes_usage(accounts: &[String]) -> String {
     let mut message = "multiple wrkspc nodes have tokens; name one with --node:\n".to_string();
     for account in accounts {
@@ -716,6 +717,7 @@ mod tests {
     /// bare account name per line, no escaped newlines, every name
     /// present verbatim (the regression this pins: Debug-formatting the
     /// error escapes the newlines into one quoted line).
+    #[cfg(target_os = "macos")]
     #[test]
     fn multiple_nodes_usage_is_multi_line_and_complete() {
         let accounts = vec![
