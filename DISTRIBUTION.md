@@ -13,11 +13,12 @@ Every stable release (`vX.Y.Z` tag) produces:
   anywhere.
 - **A container image** — `ghcr.io/beardedeagle/wrkspc-hub:<version>`,
   signed keyless with cosign over the same ambient GitHub OIDC identity.
-- **SBOMs** — every published image carries four SBOM attestations over
-  its manifest digest, under the same keyless identity: image-level
-  CycloneDX and SPDX documents (the distroless runtime packages plus
-  the wrkspc binary) and crate-level CycloneDX and SPDX documents
-  generated from `Cargo.lock` (custom predicate types under
+- **SBOMs** — every published image carries SBOM attestations under the
+  same keyless identity: a CycloneDX and an SPDX document per platform
+  child manifest (the distroless runtime packages plus the wrkspc
+  binary, scanned with `SYFT_FILE_METADATA_SELECTION=all`) and
+  crate-level CycloneDX and SPDX documents generated from `Cargo.lock`
+  over the manifest-list digest (custom predicate types under
   `https://wrkspc.dev/sbom/…`).
 
 ## Verifying a release
@@ -45,20 +46,34 @@ cosign verify ghcr.io/beardedeagle/wrkspc-hub:<version> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-To verify and retrieve the attached SBOMs for an image digest:
+To verify and retrieve the attached SBOMs, set the keyless identity on
+every call (keyless verification refuses without it). Image-level BOMs
+attach to each platform child digest; the crate-level pair attaches to
+the manifest-list digest:
 
 ```console
-cosign verify-attestation --type cyclonedx ghcr.io/beardedeagle/wrkspc-hub:<version>
-cosign verify-attestation --type spdx ghcr.io/beardedeagle/wrkspc-hub:<version>
-cosign verify-attestation --type custom \
-  --predicate-type https://wrkspc.dev/sbom/cargo-cyclonedx-1.6 \
-  ghcr.io/beardedeagle/wrkspc-hub:<version>
+identity='--certificate-identity-regexp https://github.com/beardedeagle/wrkspc/.github/workflows/.* --certificate-oidc-issuer https://token.actions.githubusercontent.com'
+
+# manifest-list digest: crate-level pair (custom predicate URIs go to --type)
+cosign verify-attestation --type https://wrkspc.dev/sbom/cargo-cyclonedx-1.6 \
+  $identity ghcr.io/beardedeagle/wrkspc-hub:<version>
+cosign verify-attestation --type https://wrkspc.dev/sbom/cargo-spdx-2.3 \
+  $identity ghcr.io/beardedeagle/wrkspc-hub:<version>
+
+# each platform child digest: image-level pair
+for child in $(docker buildx imagetools inspect ghcr.io/beardedeagle/wrkspc-hub:<version> \
+    --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}}@{{.Digest}}{{println}}{{end}}'); do
+  cosign verify-attestation --type cyclonedx $identity ghcr.io/beardedeagle/wrkspc-hub@${child#*@}
+  cosign verify-attestation --type spdxjson $identity ghcr.io/beardedeagle/wrkspc-hub@${child#*@}
+done
 # cosign download attestation retrieves the predicate JSON itself
 ```
 
-`just sbom` regenerates the same four documents locally into
-`output/sbom/` (image-level documents when `SBOM_IMAGE=<image-ref>` is
-set); the tools are sha256-pinned like the house OSV scanner.
+`just sbom` regenerates the documents locally into `output/sbom/` (the
+crate-level pair always; image-level documents when
+`SBOM_IMAGE=<image-ref>` is set — note the daemon-backed scan catalogues
+one platform, the publish path scans every child); the tools are
+sha256-pinned like the house OSV scanner.
 
 The operator can additionally sign tarballs locally with a private
 minisign key (`just release-sign`); that key never enters GitHub and is

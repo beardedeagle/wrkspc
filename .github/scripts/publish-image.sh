@@ -74,17 +74,21 @@ chmod +x "$temporary/cosign"
 digest="$(docker buildx imagetools inspect "${image}:v${version}" --format '{{.Manifest.Digest}}')"
 "$temporary/cosign" sign --yes "${image}@${digest}"
 
-# SBOM generation and attachment over the same manifest digest and
-# keyless identity. Crate-level BOMs come from the workspace Cargo.lock
-# (cargo-sbom); image-level BOMs come from syft scanning the published
-# multi-arch image. syft's default file selection only catalogs
-# package-owned files, so SYFT_FILE_METADATA_SELECTION=all keeps the
-# wrkspc binary itself in the BOM. The image-level pair rides the
-# standard cyclonedx/spdx predicate types so registry tooling finds
-# them; the crate-level pair rides custom predicate types under the
-# project namespace. Both tools are sha256-pinned (syft: upstream
-# per-release checksums file; cargo-sbom: recorded from a verified
-# download, as sbom-rs publishes no checksums file).
+# SBOM generation and attachment over the same keyless identity.
+# Crate-level BOMs come from the workspace Cargo.lock (cargo-sbom) and
+# attach to the manifest-list digest once. Image-level BOMs are scanned
+# per platform child and attach to that child's digest: syft resolves a
+# multi-arch index through the daemon to a single platform (the host),
+# so an index-level scan would silently drop every other platform from
+# the BOM. syft's default file selection only catalogs package-owned
+# files, so SYFT_FILE_METADATA_SELECTION=all keeps the wrkspc binary
+# itself in each BOM. The image-level pair rides the standard
+# cyclonedx/spdxjson predicate types; the crate-level pair rides custom
+# predicate types under the project namespace, passed to --type
+# directly (cosign v3.x dropped --predicate-type). Both tools are
+# sha256-pinned (syft: upstream per-release checksums file; cargo-sbom:
+# recorded from a verified download, as sbom-rs publishes no checksums
+# file).
 syft_sha256='ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b'
 csbom_sha256='860a50d3e009c72fefc12506869cc11ea34d240c65da65cda2c491ed2aaa34f3'
 curl -fsSL -o "$temporary/syft.tar.gz" \
@@ -98,20 +102,23 @@ chmod +x "$temporary/cargo-sbom"
 
 "$temporary/cargo-sbom" --output-format cyclone_dx_json_1_6 > "$temporary/cargo.cyclonedx.json"
 "$temporary/cargo-sbom" --output-format spdx_json_2_3 > "$temporary/cargo.spdx.json"
-docker pull "${image}@${digest}" >/dev/null
-SYFT_FILE_METADATA_SELECTION=all "$temporary/syft" "docker:${image}@${digest}" \
-    -o "cyclonedx-json=$temporary/image.cyclonedx.json"
-SYFT_FILE_METADATA_SELECTION=all "$temporary/syft" "docker:${image}@${digest}" \
-    -o "spdx-json=$temporary/image.spdx.json"
+for child in $(docker buildx imagetools inspect "${image}:v${version}" \
+    --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}}@{{.Digest}}{{println}}{{end}}'); do
+    platform="${child%@*}"
+    child_digest="${child#*@}"
+    docker pull --platform "$platform" "${image}@${child_digest}" >/dev/null
+    SYFT_FILE_METADATA_SELECTION=all "$temporary/syft" "docker:${image}@${child_digest}" \
+        -o "cyclonedx-json=$temporary/image-$platform.cyclonedx.json"
+    SYFT_FILE_METADATA_SELECTION=all "$temporary/syft" "docker:${image}@${child_digest}" \
+        -o "spdx-json=$temporary/image-$platform.spdx.json"
+    "$temporary/cosign" attest --yes --type cyclonedx \
+        --predicate "$temporary/image-$platform.cyclonedx.json" "${image}@${child_digest}"
+    "$temporary/cosign" attest --yes --type spdxjson \
+        --predicate "$temporary/image-$platform.spdx.json" "${image}@${child_digest}"
+done
 
-"$temporary/cosign" attest --yes --type cyclonedx \
-    --predicate "$temporary/image.cyclonedx.json" "${image}@${digest}"
-"$temporary/cosign" attest --yes --type spdx \
-    --predicate "$temporary/image.spdx.json" "${image}@${digest}"
-"$temporary/cosign" attest --yes --type custom \
-    --predicate-type 'https://wrkspc.dev/sbom/cargo-cyclonedx-1.6' \
+"$temporary/cosign" attest --yes --type 'https://wrkspc.dev/sbom/cargo-cyclonedx-1.6' \
     --predicate "$temporary/cargo.cyclonedx.json" "${image}@${digest}"
-"$temporary/cosign" attest --yes --type custom \
-    --predicate-type 'https://wrkspc.dev/sbom/cargo-spdx-2.3' \
+"$temporary/cosign" attest --yes --type 'https://wrkspc.dev/sbom/cargo-spdx-2.3' \
     --predicate "$temporary/cargo.spdx.json" "${image}@${digest}"
-printf 'published %s:v%s (digest %s) with cyclonedx + spdx BOM attestations\n' "$image" "$version" "$digest"
+printf 'published %s:v%s (digest %s) with per-platform cyclonedx + spdxjson BOM attestations\n' "$image" "$version" "$digest"

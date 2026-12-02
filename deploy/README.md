@@ -39,28 +39,38 @@ remains the reproducibility definition and the local `just
 docker-build` path. Everything in this README — mounts, ports, TLS
 posture, observability — applies to the published image unchanged.
 
-Every published manifest is cosign keyless-signed, and carries four
-SBOM attestations over the same digest and identity: image-level
-CycloneDX and SPDX (the distroless runtime packages plus the wrkspc
-binary) and crate-level CycloneDX and SPDX generated from `Cargo.lock`
-(custom predicate types under `https://wrkspc.dev/sbom/…`). Verify
-before running:
+Every published manifest is cosign keyless-signed, and carries SBOM
+attestations under the same identity: a CycloneDX and an SPDX document
+per platform child manifest (the distroless runtime packages plus the
+wrkspc binary) and crate-level CycloneDX and SPDX generated from
+`Cargo.lock` over the manifest-list digest (custom predicate types
+under `https://wrkspc.dev/sbom/…`). Verify before running:
 
 ```bash
-cosign verify ghcr.io/beardedeagle/wrkspc-hub:<version> \
-  --certificate-identity-regexp 'https://github.com/beardedeagle/wrkspc/.github/workflows/.*' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com
-cosign verify-attestation --type cyclonedx ghcr.io/beardedeagle/wrkspc-hub:<version>
-cosign verify-attestation --type spdx ghcr.io/beardedeagle/wrkspc-hub:<version>
-cosign verify-attestation --type custom \
-  --predicate-type https://wrkspc.dev/sbom/cargo-cyclonedx-1.6 \
-  ghcr.io/beardedeagle/wrkspc-hub:<version>
+identity='--certificate-identity-regexp https://github.com/beardedeagle/wrkspc/.github/workflows/.* --certificate-oidc-issuer https://token.actions.githubusercontent.com'
+
+cosign verify ghcr.io/beardedeagle/wrkspc-hub:<version> $identity
+
+# manifest-list digest: crate-level pair (custom predicate URIs go to --type)
+cosign verify-attestation --type https://wrkspc.dev/sbom/cargo-cyclonedx-1.6 \
+  $identity ghcr.io/beardedeagle/wrkspc-hub:<version>
+cosign verify-attestation --type https://wrkspc.dev/sbom/cargo-spdx-2.3 \
+  $identity ghcr.io/beardedeagle/wrkspc-hub:<version>
+
+# each platform child digest: image-level pair
+for child in $(docker buildx imagetools inspect ghcr.io/beardedeagle/wrkspc-hub:<version> \
+    --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}}@{{.Digest}}{{println}}{{end}}'); do
+  cosign verify-attestation --type cyclonedx $identity ghcr.io/beardedeagle/wrkspc-hub@${child#*@}
+  cosign verify-attestation --type spdxjson $identity ghcr.io/beardedeagle/wrkspc-hub@${child#*@}
+done
 ```
 
-`just sbom` regenerates the same four documents locally into
-`output/sbom/` (image-level documents when `SBOM_IMAGE=<image-ref>` is
-set). Pulling from GHCR needs a token with `read:packages` scope even
-for public images on the anonymous path.
+`just sbom` regenerates the documents locally into `output/sbom/` (the
+crate-level pair always; image-level documents when
+`SBOM_IMAGE=<image-ref>` is set — note the daemon-backed scan catalogues
+one platform, the publish path scans every child). Pulling from GHCR
+needs a token with `read:packages` scope even for public images on the
+anonymous path.
 
 ## Run
 
