@@ -12,6 +12,10 @@ toolchain := "1.100.1"
 # Pinned OSV Scanner (house battery `osv` gate; platform binary + sha256).
 osv_scanner_version := "2.7.0"
 osv_scanner_dir := justfile_directory() / "output" / "tools" / ("osv-scanner-" + osv_scanner_version)
+syft_version := "1.57.2"
+syft_dir := justfile_directory() / "output" / "tools" / ("syft-" + syft_version)
+cargo_sbom_version := "0.10.0"
+cargo_sbom_dir := justfile_directory() / "output" / "tools" / ("cargo-sbom-" + cargo_sbom_version)
 
 # Path hygiene for shipping artifacts: compiler-emitted paths (panic
 # locations, error chains, debug sections, build-script OUT_DIRs) are
@@ -686,3 +690,98 @@ _osv-scanner:
     mv "$temporary/osv-scanner" "$dir/osv-scanner"
     chmod +x "$dir/osv-scanner"
     "$dir/osv-scanner" --version
+
+# =============================================================================
+# SBOM tooling (pinned) — syft (image-level) and cargo-sbom (crate-level)
+# =============================================================================
+
+# Installs the pinned syft and cargo-sbom release binaries (sha256
+# verified) under output/tools; a no-op for tools already present.
+# syft pins come from the upstream per-release checksums file
+# (syft_<version>_checksums.txt). cargo-sbom ships no checksums file,
+# so its pins are recorded from a one-time verified download of the
+# release binaries — the same trust anchor as the release page itself.
+[private]
+_sbom-tools:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    syft_dir="{{ syft_dir }}"
+    csbom_dir="{{ cargo_sbom_dir }}"
+    case "$(uname -s)" in
+        Darwin)
+            case "$(uname -m)" in
+                arm64) syft_platform=darwin_arm64; syft_checksum=38afbcc03a9d9afac2d7572432fd2c435e051e03930582ea90f4710ffb515224 ;;
+                *)     syft_platform=darwin_amd64; syft_checksum=73c6100bc43fbcc1c99aed3428d859c6289c4076be7e296dde7e427324c15908 ;;
+            esac
+            case "$(uname -m)" in
+                arm64) csbom_platform=aarch64-apple-darwin; csbom_checksum=59f0082e51ad9bf31e397412dfcebf189d4e6bfa38732c9c9da44fa18b7884b3 ;;
+                *)     echo 'cargo-sbom: no release binary for this macOS arch (use Linux x86_64 or macOS arm64)' >&2; exit 1 ;;
+            esac ;;
+        Linux)
+            case "$(uname -m)" in
+                x86_64) syft_platform=linux_amd64; syft_checksum=ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b
+                        csbom_platform=x86_64-unknown-linux-gnu; csbom_checksum=860a50d3e009c72fefc12506869cc11ea34d240c65da65cda2c491ed2aaa34f3 ;;
+                *)      echo 'syft/cargo-sbom: unsupported Linux arch' >&2; exit 1 ;;
+            esac ;;
+        *) echo 'syft/cargo-sbom: unsupported platform' >&2; exit 1 ;;
+    esac
+    temporary="$(mktemp -d)"
+    trap 'rm -rf "$temporary"' EXIT
+    if ! [[ -x "$syft_dir/syft" ]]; then
+        curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/anchore/syft/releases/download/v{{ syft_version }}/syft_{{ syft_version }}_$syft_platform.tar.gz" \
+            -o "$temporary/syft.tar.gz"
+        if command -v sha256sum >/dev/null; then
+            actual="$(sha256sum "$temporary/syft.tar.gz" | cut -d ' ' -f 1)"
+        else
+            actual="$(shasum -a 256 "$temporary/syft.tar.gz" | cut -d ' ' -f 1)"
+        fi
+        [[ "$actual" == "$syft_checksum" ]] || { echo 'syft checksum mismatch.' >&2; exit 1; }
+        tar -xzf "$temporary/syft.tar.gz" -C "$temporary" syft
+        mkdir -p "$syft_dir"
+        mv "$temporary/syft" "$syft_dir/syft"
+        chmod +x "$syft_dir/syft"
+    fi
+    if ! [[ -x "$csbom_dir/cargo-sbom" ]]; then
+        curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/psastras/sbom-rs/releases/download/cargo-sbom-v{{ cargo_sbom_version }}/cargo-sbom-$csbom_platform" \
+            -o "$temporary/cargo-sbom"
+        if command -v sha256sum >/dev/null; then
+            actual="$(sha256sum "$temporary/cargo-sbom" | cut -d ' ' -f 1)"
+        else
+            actual="$(shasum -a 256 "$temporary/cargo-sbom" | cut -d ' ' -f 1)"
+        fi
+        [[ "$actual" == "$csbom_checksum" ]] || { echo 'cargo-sbom checksum mismatch.' >&2; exit 1; }
+        mkdir -p "$csbom_dir"
+        mv "$temporary/cargo-sbom" "$csbom_dir/cargo-sbom"
+        chmod +x "$csbom_dir/cargo-sbom"
+    fi
+    "$syft_dir/syft" version >/dev/null
+    "$csbom_dir/cargo-sbom" --version
+
+# Generates the four SBOM documents for the workspace:
+#   output/sbom/wrkspc-cargo.cyclonedx.json  (crate-level, Cargo.lock)
+#   output/sbom/wrkspc-cargo.spdx.json       (crate-level)
+#   output/sbom/wrkspc-image.cyclonedx.json  (image-level, syft)
+#   output/sbom/wrkspc-image.spdx.json       (image-level)
+# The image-level pair needs SBOM_IMAGE=<image-ref> (any ref syft can
+# pull from the local daemon or a registry). syft's default file
+# selection only catalogs package-owned files, so the run pins
+# SYFT_FILE_METADATA_SELECTION=all to keep the wrkspc binary itself in
+# the BOM.
+sbom: _sbom-tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    syft="{{ syft_dir }}/syft"
+    cargo_sbom="{{ cargo_sbom_dir }}/cargo-sbom"
+    out="output/sbom"
+    mkdir -p "$out"
+    "$cargo_sbom" --output-format cyclone_dx_json_1_6 > "$out/wrkspc-cargo.cyclonedx.json"
+    "$cargo_sbom" --output-format spdx_json_2_3 > "$out/wrkspc-cargo.spdx.json"
+    if [[ -n "${SBOM_IMAGE:-}" ]]; then
+        SYFT_FILE_METADATA_SELECTION=all "$syft" "$SBOM_IMAGE" -o "cyclonedx-json=$out/wrkspc-image.cyclonedx.json"
+        SYFT_FILE_METADATA_SELECTION=all "$syft" "$SBOM_IMAGE" -o "spdx-json=$out/wrkspc-image.spdx.json"
+    else
+        echo 'sbom: SBOM_IMAGE unset; wrote crate-level BOMs only'
+    fi
+    ls -la "$out"
