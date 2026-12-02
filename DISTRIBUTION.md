@@ -20,6 +20,9 @@ Every stable release (`vX.Y.Z` tag) produces:
   crate-level CycloneDX and SPDX documents generated from `Cargo.lock`
   over the manifest-list digest (custom predicate types under
   `https://wrkspc.dev/sbom/…`).
+- **Release SBOMs** — the crate-level CycloneDX and SPDX documents also
+  ship as attested release assets alongside the tarballs, covering the
+  Rust dependency inventory of the cut itself.
 
 ## Verifying a release
 
@@ -33,6 +36,11 @@ gh attestation verify wrkspc-<platform>.<ext> --repo beardedeagle/wrkspc
 # 2. The checksums file is attested too; verify it, then check the archive.
 gh attestation verify SHA256SUMS --repo beardedeagle/wrkspc
 sha256sum -c --ignore-missing SHA256SUMS
+
+# 3. The release SBOMs (crate-level CycloneDX and SPDX) are attested
+# release assets alongside the tarballs.
+gh attestation verify wrkspc-cargo.cyclonedx.json --repo beardedeagle/wrkspc
+gh attestation verify wrkspc-cargo.spdx.json --repo beardedeagle/wrkspc
 ```
 
 A successful verification prints the attestation, the workflow identity,
