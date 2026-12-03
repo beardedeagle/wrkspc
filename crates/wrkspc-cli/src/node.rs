@@ -49,7 +49,7 @@ pub struct NodeRunArgs {
     pub tls_key: Option<PathBuf>,
     /// Seconds between hub polls. Zero is rejected at parse time: a
     /// silently clamped zero would hammer the hub with no warning.
-    #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u64).range(1..))]
+    #[arg(long = "poll-interval", default_value_t = 5, value_parser = clap::value_parser!(u64).range(1..))]
     pub poll_interval_secs: u64,
     /// Seconds one session lookup may take (spawn, initialize, model
     /// pin) before the dispatcher records an unknown attempt. Harness
@@ -57,7 +57,7 @@ pub struct NodeRunArgs {
     /// generous guess; lower it on fast local drills. Too low a value
     /// produces unknown attempts that block the recipient until
     /// reconciliation. Zero is rejected at parse time.
-    #[arg(long, default_value_t = 45, value_parser = clap::value_parser!(u64).range(1..))]
+    #[arg(long = "lookup-timeout", default_value_t = 45, value_parser = clap::value_parser!(u64).range(1..))]
     pub lookup_timeout_secs: u64,
     /// This node's operator-identity name: the Keychain account key for
     /// its UI token (`wrkspc.<name>`). Defaults to the bare host name,

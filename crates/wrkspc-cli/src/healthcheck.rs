@@ -21,7 +21,7 @@ pub struct HealthcheckArgs {
     #[arg(long)]
     pub token_file: Option<PathBuf>,
     /// Per-probe timeout in seconds.
-    #[arg(long, default_value_t = 3)]
+    #[arg(long = "timeout", default_value_t = 3)]
     pub timeout_secs: u64,
 }
 

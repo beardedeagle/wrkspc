@@ -164,7 +164,7 @@ The endpoint answers 401 without a token, which still proves the
 process is serving — treat any HTTP response as healthy and a
 connection failure as unhealthy. The binary also ships a
 `wrkspc healthcheck` subcommand (`--url`, `--token-file`,
-`--timeout-secs`) that exits 0 on a 2xx — compose healthchecks can run
+`--timeout`) that exits 0 on a 2xx — compose healthchecks can run
 it exec-form without any shell in the image, which is exactly how the
 lab's overlay probes the container.
 

@@ -20,7 +20,7 @@ fn status_reports_down_state_without_failing() {
             "/nonexistent/wrkspc-test/bindings.toml",
             "--ui",
             "127.0.0.1:1",
-            "--timeout-secs",
+            "--timeout",
             "1",
         ])
         .output()
