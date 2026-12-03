@@ -48,5 +48,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             wrkspc_cli::secrets::run_ui_token(node, db, file).await
         }
         Command::Healthcheck(args) => Ok(wrkspc_cli::healthcheck::run_healthcheck(args).await?),
+        Command::Status(args) => wrkspc_cli::status::run_status(args).await,
     }
 }
