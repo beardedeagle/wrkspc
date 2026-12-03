@@ -34,8 +34,12 @@ pub struct StatusArgs {
     /// CA PEM to trust when probing an https hub.
     #[arg(long)]
     pub tls_ca: Option<PathBuf>,
-    /// Per-probe timeout in seconds.
-    #[arg(long, default_value_t = 3)]
+    /// Per-probe timeout in seconds. The default is generous on
+    /// purpose: refused connections return instantly, so the budget
+    /// only matters when a dial hangs — a cold mTLS handshake or a
+    /// firewall prompt — where a short window would report a healthy
+    /// surface as unreachable.
+    #[arg(long, default_value_t = 10)]
     pub timeout_secs: u64,
 }
 
