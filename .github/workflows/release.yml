@@ -162,6 +162,17 @@ jobs:
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
         with:
           subject-path: dist/SHA256SUMS
+      # Crate-level SBOMs for the release, generated from Cargo.lock by
+      # the same sha256-pinned cargo-sbom the image leg uses. They ride
+      # into the release as assets through the dist glob below and are
+      # attested here over the same keyless identity as the tarballs.
+      - name: crate-level SBOMs
+        run: just sbom && cp output/sbom/wrkspc-cargo.cyclonedx.json output/sbom/wrkspc-cargo.spdx.json dist/
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+        with:
+          subject-path: |
+            dist/wrkspc-cargo.cyclonedx.json
+            dist/wrkspc-cargo.spdx.json
       - name: publish release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -2,8 +2,19 @@
 
 use clap::Parser;
 use wrkspc_cli::{Cli, Command, HubCommand, NodeCommand};
+
+fn main() {
+    if let Err(error) = run() {
+        // Display, not Debug: multi-line messages (e.g. the `--node`
+        // disambiguation list) must print their real newlines — Debug
+        // would escape them into one quoted line.
+        eprintln!("Error: {error}");
+        std::process::exit(1);
+    }
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Before anything reads a key: no core dump may ever capture one.
     let hardened = wrkspc_cli::harden::forbid_core_dumps();
     tracing_subscriber::fmt()
@@ -37,5 +48,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             wrkspc_cli::secrets::run_ui_token(node, db, file).await
         }
         Command::Healthcheck(args) => Ok(wrkspc_cli::healthcheck::run_healthcheck(args).await?),
+        Command::Status(args) => wrkspc_cli::status::run_status(args).await,
     }
 }

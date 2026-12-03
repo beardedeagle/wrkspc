@@ -12,6 +12,7 @@ toolchain := "1.100.1"
 # Pinned OSV Scanner (house battery `osv` gate; platform binary + sha256).
 osv_scanner_version := "2.7.0"
 osv_scanner_dir := justfile_directory() / "output" / "tools" / ("osv-scanner-" + osv_scanner_version)
+sbom_tools_dir := justfile_directory() / "output" / "tools" / "sbom"
 
 # Path hygiene for shipping artifacts: compiler-emitted paths (panic
 # locations, error chains, debug sections, build-script OUT_DIRs) are
@@ -686,3 +687,44 @@ _osv-scanner:
     mv "$temporary/osv-scanner" "$dir/osv-scanner"
     chmod +x "$dir/osv-scanner"
     "$dir/osv-scanner" --version
+
+# =============================================================================
+# SBOM tooling (pinned) — syft (image-level) and cargo-sbom (crate-level)
+# =============================================================================
+
+# Installs the pinned syft and cargo-sbom release binaries (sha256
+# verified) under output/tools via the shared
+# .github/scripts/sbom-tools.sh — the single source for versions, pins,
+# and URLs, shared with the CI image leg. A no-op for tools already
+# present.
+[private]
+_sbom-tools:
+    .github/scripts/sbom-tools.sh "{{ sbom_tools_dir }}"
+
+# Generates the four SBOM documents for the workspace:
+#   output/sbom/wrkspc-cargo.cyclonedx.json  (crate-level, Cargo.lock)
+#   output/sbom/wrkspc-cargo.spdx.json       (crate-level)
+#   output/sbom/wrkspc-image.cyclonedx.json  (image-level, syft)
+#   output/sbom/wrkspc-image.spdx.json       (image-level)
+# The image-level pair needs SBOM_IMAGE=<image-ref> (any ref syft can
+# pull from the local daemon or a registry). syft's default file
+# selection only catalogs package-owned files, so the run pins
+# SYFT_FILE_METADATA_SELECTION=all to keep the wrkspc binary itself in
+# the BOM. Note: a daemon-backed scan of a multi-arch index catalogues
+# ONE platform — the publish leg scans every child separately.
+sbom: _sbom-tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    syft="{{ sbom_tools_dir }}/syft"
+    cargo_sbom="{{ sbom_tools_dir }}/cargo-sbom"
+    out="output/sbom"
+    mkdir -p "$out"
+    "$cargo_sbom" --output-format cyclone_dx_json_1_6 > "$out/wrkspc-cargo.cyclonedx.json"
+    "$cargo_sbom" --output-format spdx_json_2_3 > "$out/wrkspc-cargo.spdx.json"
+    if [[ -n "${SBOM_IMAGE:-}" ]]; then
+        SYFT_FILE_METADATA_SELECTION=all "$syft" "$SBOM_IMAGE" -o "cyclonedx-json=$out/wrkspc-image.cyclonedx.json"
+        SYFT_FILE_METADATA_SELECTION=all "$syft" "$SBOM_IMAGE" -o "spdx-json=$out/wrkspc-image.spdx.json"
+    else
+        echo 'sbom: SBOM_IMAGE unset; wrote crate-level BOMs only'
+    fi
+    ls -la "$out"

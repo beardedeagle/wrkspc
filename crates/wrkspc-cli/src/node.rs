@@ -49,7 +49,7 @@ pub struct NodeRunArgs {
     pub tls_key: Option<PathBuf>,
     /// Seconds between hub polls. Zero is rejected at parse time: a
     /// silently clamped zero would hammer the hub with no warning.
-    #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u64).range(1..))]
+    #[arg(long = "poll-interval", default_value_t = 5, value_parser = clap::value_parser!(u64).range(1..))]
     pub poll_interval_secs: u64,
     /// Seconds one session lookup may take (spawn, initialize, model
     /// pin) before the dispatcher records an unknown attempt. Harness
@@ -57,7 +57,7 @@ pub struct NodeRunArgs {
     /// generous guess; lower it on fast local drills. Too low a value
     /// produces unknown attempts that block the recipient until
     /// reconciliation. Zero is rejected at parse time.
-    #[arg(long, default_value_t = 45, value_parser = clap::value_parser!(u64).range(1..))]
+    #[arg(long = "lookup-timeout", default_value_t = 45, value_parser = clap::value_parser!(u64).range(1..))]
     pub lookup_timeout_secs: u64,
     /// This node's operator-identity name: the Keychain account key for
     /// its UI token (`wrkspc.<name>`). Defaults to the bare host name,
@@ -106,19 +106,14 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
     let db = canonical_db_path(&args.db)?;
     let store = Store::open(&db, "wrkspc-node").await?;
 
-    // Enrolled peers + the starter conversation (fresh databases only).
+    // Enrol the operator and the harness bindings. Conversations are
+    // never auto-created: a room exists only when it is explicitly
+    // requested through the hub.
     store.ensure_peer("operator", "operator", "human").await?;
-    let mut peer_ids = vec!["operator".to_string()];
     for binding in &bindings.binding {
         store
             .ensure_peer(&binding.peer_id, &binding.harness, "harness")
             .await?;
-        peer_ids.push(binding.peer_id.clone());
-    }
-    if store.list_conversations().await?.is_empty() {
-        let refs: Vec<&str> = peer_ids.iter().map(String::as_str).collect();
-        let conversation_id = store.create_conversation(&refs).await?;
-        tracing::info!(%conversation_id, "created starter conversation");
     }
 
     // Components share one shutdown signal; ctrl-c flips it and the

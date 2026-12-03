@@ -13,6 +13,8 @@
 
 use std::sync::Arc;
 
+use rustls_pki_types::pem::PemObject;
+
 use a2a::{
     GetTaskRequest, Message, Part, Role, SendMessageRequest, SendMessageResponse, TaskState,
 };
@@ -115,7 +117,7 @@ fn acceptor_material(
         rustls::pki_types::PrivateKeyDer::try_from(pki.server_key_der.clone()).expect("ec key der");
 
     let mut roots = rustls::RootCertStore::empty();
-    for cert in rustls_pemfile::certs(&mut pki.ca_pem.as_slice()) {
+    for cert in rustls_pki_types::CertificateDer::pem_slice_iter(pki.ca_pem.as_slice()) {
         roots.add(cert.expect("ca cert")).expect("add root");
     }
     (server_cert, server_key, roots)

@@ -39,6 +39,39 @@ remains the reproducibility definition and the local `just
 docker-build` path. Everything in this README — mounts, ports, TLS
 posture, observability — applies to the published image unchanged.
 
+Every published manifest is cosign keyless-signed, and carries SBOM
+attestations under the same identity: a CycloneDX and an SPDX document
+per platform child manifest (the distroless runtime packages plus the
+wrkspc binary) and crate-level CycloneDX and SPDX generated from
+`Cargo.lock` over the manifest-list digest (custom predicate types
+under `https://wrkspc.dev/sbom/…`). Verify before running:
+
+```bash
+identity='--certificate-identity-regexp https://github.com/beardedeagle/wrkspc/.github/workflows/.* --certificate-oidc-issuer https://token.actions.githubusercontent.com'
+
+cosign verify ghcr.io/beardedeagle/wrkspc-hub:<version> $identity
+
+# manifest-list digest: crate-level pair (custom predicate URIs go to --type)
+cosign verify-attestation --type https://wrkspc.dev/sbom/cargo-cyclonedx-1.6 \
+  $identity ghcr.io/beardedeagle/wrkspc-hub:<version>
+cosign verify-attestation --type https://wrkspc.dev/sbom/cargo-spdx-2.3 \
+  $identity ghcr.io/beardedeagle/wrkspc-hub:<version>
+
+# each platform child digest: image-level pair
+for child in $(docker buildx imagetools inspect ghcr.io/beardedeagle/wrkspc-hub:<version> \
+    --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}}@{{.Digest}}{{println}}{{end}}'); do
+  cosign verify-attestation --type cyclonedx $identity ghcr.io/beardedeagle/wrkspc-hub@${child#*@}
+  cosign verify-attestation --type spdxjson $identity ghcr.io/beardedeagle/wrkspc-hub@${child#*@}
+done
+```
+
+`just sbom` regenerates the documents locally into `output/sbom/` (the
+crate-level pair always; image-level documents when
+`SBOM_IMAGE=<image-ref>` is set — note the daemon-backed scan catalogues
+one platform, the publish path scans every child). Pulling from GHCR
+needs a token with `read:packages` scope even for public images on the
+anonymous path.
+
 ## Run
 
 The container expects four mounts, mirroring the wrkspc HLD's D-6
@@ -129,8 +162,11 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8083/api/health
 
 The endpoint answers 401 without a token, which still proves the
 process is serving — treat any HTTP response as healthy and a
-connection failure as unhealthy. The lab's compose overlay defines its
-healthcheck the same way from the host side.
+connection failure as unhealthy. The binary also ships a
+`wrkspc healthcheck` subcommand (`--url`, `--token-file`,
+`--timeout`) that exits 0 on a 2xx — compose healthchecks can run
+it exec-form without any shell in the image, which is exactly how the
+lab's overlay probes the container.
 
 ## Standard OS paths (non-container deploys)
 

@@ -23,13 +23,19 @@ pub mod presence;
 pub mod secrets;
 pub mod sessions;
 pub mod skill;
+pub mod status;
 pub mod util;
 
 use clap::{Parser, Subcommand};
 
 /// Coordination hub for humans and AI agents.
 #[derive(Debug, Parser)]
-#[command(name = "wrkspc", version, about)]
+#[command(
+    name = "wrkspc",
+    version,
+    about,
+    after_help = "Harness sessions reach wrkspc through MCP tools (`list-peers` is the first one). A session without them is not enrolled — `wrkspc status` reports this machine's node, hub, enrolled peers, and the exact connect command."
+)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -55,6 +61,13 @@ pub enum Command {
         #[command(subcommand)]
         skill: SkillCommand,
     },
+    /// Reports the machine's wrkspc state for enrollment discovery:
+    /// whether the node is running and where its database and bindings
+    /// live, whether the hub is reachable, which peers are enrolled
+    /// here, and the exact `mcp-bridge` command that connects a
+    /// harness session. Read-only; exits 0 even when nothing is
+    /// running (a stopped node is a reportable state).
+    Status(status::StatusArgs),
     /// Copies the operator UI token to the clipboard from the platform
     /// secret store (macOS: Keychain; clears the clipboard after 30s,
     /// and only when it still holds the token).

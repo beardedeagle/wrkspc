@@ -13,6 +13,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use clap::Args;
+use rustls_pki_types::pem::PemObject;
 use tokio::net::TcpListener;
 use wrkspc_a2a::{A2aSurface, cert_serial_hex};
 use wrkspc_core::{CancelOutcome, Store};
@@ -434,13 +435,11 @@ fn build_acceptor(
     ca: &Path,
 ) -> Result<tokio_rustls::TlsAcceptor, Box<dyn std::error::Error>> {
     let certs: Vec<rustls::pki_types::CertificateDer<'static>> =
-        rustls_pemfile::certs(&mut std::io::BufReader::new(std::fs::File::open(cert)?))
-            .collect::<Result<_, _>>()?;
-    let key = rustls_pemfile::private_key(&mut std::io::BufReader::new(std::fs::File::open(key)?))?
-        .ok_or("no private key found")?;
+        rustls_pki_types::CertificateDer::pem_file_iter(cert)?.collect::<Result<_, _>>()?;
+    let key = rustls_pki_types::PrivateKeyDer::from_pem_file(key)?;
 
     let mut roots = rustls::RootCertStore::empty();
-    for root in rustls_pemfile::certs(&mut std::io::BufReader::new(std::fs::File::open(ca)?)) {
+    for root in rustls_pki_types::CertificateDer::pem_file_iter(ca)? {
         roots.add(root?)?;
     }
     // Requests but does not require client certificates: presented

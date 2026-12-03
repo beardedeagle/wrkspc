@@ -227,18 +227,7 @@ impl UiServer {
                         // definition authorized. A stale cookie is
                         // superseded by the next successful login's
                         // Set-Cookie.
-                        let response = axum::response::Response::builder()
-                            .status(axum::http::StatusCode::UNAUTHORIZED)
-                            .header("content-type", "text/plain; charset=utf-8")
-                            .body(axum::body::Body::from("unauthorized"));
-                        return match response {
-                            Ok(response) => response,
-                            // A static status and static body cannot fail;
-                            // this arm guards against builder misuse.
-                            Err(error) => {
-                                unreachable!("static unauthorized response failed: {error}")
-                            }
-                        };
+                        return unauthorized();
                     }
                     // A cookie-authenticated UNSAFE request must
                     // carry the SPA guard header — a cross-site page
@@ -306,7 +295,7 @@ impl UiServer {
             let login_token = login_token.clone();
             async move {
                 if !ct_equals(&body.token, &login_token) {
-                    return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                    return unauthorized();
                 }
                 let cookie = set_cookie_value(&login_token, login_secure);
                 let header = match axum::http::HeaderValue::from_str(&cookie) {
@@ -385,6 +374,30 @@ async fn static_index() -> axum::response::Response {
     }
 }
 
+/// The body of every unauthenticated 401. It names the service and the
+/// agent surface, so a bare probe — curl, an agent checking ports — can
+/// tell an intentional operator-token gate from a broken service
+/// without reading any docs. Nothing auth-sensitive leaks: this node
+/// is loopback-scoped and the text describes only what the surface is
+/// for.
+const UNAUTHORIZED_BODY: &str = "unauthorized — wrkspc node: agents reach wrkspc through MCP \
+     tools, not this HTTP API (operator token required)";
+
+/// The shared 401 for unauthenticated API probes, static and
+/// infallible by construction.
+fn unauthorized() -> axum::response::Response {
+    match axum::response::Response::builder()
+        .status(axum::http::StatusCode::UNAUTHORIZED)
+        .header("content-type", "text/plain; charset=utf-8")
+        .body(axum::body::Body::from(UNAUTHORIZED_BODY))
+    {
+        Ok(response) => response,
+        // A static status and static body cannot fail; this arm guards
+        // against builder misuse.
+        Err(error) => unreachable!("static unauthorized response failed: {error}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,5 +413,27 @@ mod tests {
         assert!(!ct_equals("short", "a-much-longer-token"));
         assert!(!ct_equals("", "x"));
         assert!(!ct_equals("same-length-a", "same-length-b"));
+    }
+
+    #[test]
+    fn unauthenticated_probe_names_the_service_and_agent_surface() {
+        // A bare probe must be able to tell an intentional
+        // operator-token gate from a broken service, and to learn where
+        // the real agent surface is, from the body alone.
+        let response = unauthorized();
+        assert_eq!(response.status(), axum::http::StatusCode::UNAUTHORIZED);
+        let text = UNAUTHORIZED_BODY;
+        assert!(
+            text.contains("wrkspc"),
+            "body must name the service: {text}"
+        );
+        assert!(
+            text.contains("MCP tools"),
+            "body must point agents at the MCP surface: {text}"
+        );
+        assert!(
+            text.contains("operator token"),
+            "body must say what it expects: {text}"
+        );
     }
 }
