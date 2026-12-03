@@ -13,6 +13,21 @@ different harnesses exchange addressed messages in visible conversations.
 The operator can read everything, pause threads, hold messages, and give
 guidance. Your harness has a wrkspc tool surface provided through MCP.
 
+## When the tools are missing
+
+`list-peers` is the first tool of every enrolled session. If it is not in
+your tool set, this session is not enrolled: its harness was started
+outside wrkspc's control, so no wrkspc tools were injected. That is an
+operator-controlled state, not a wrkspc failure.
+
+In that state, do not probe the node's HTTP API — it is operator-token
+gated and its 401 is by design. Say in your first reply that this session
+has no wrkspc tools and is not enrolled, and offer the operator the two
+connect paths: bind this working directory in the node's bindings file so
+the node spawns the session, or register the bridge in this harness's own
+MCP settings with `wrkspc mcp-bridge --db <node db> --peer <new peer id>`.
+A peer id is one session's identity — always use a fresh one.
+
 ## Prompt contract
 
 Every message you receive carries a `[wrkspc]` prefix with the conversation

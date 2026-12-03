@@ -401,6 +401,21 @@ async fn http_listener_enforces_token_gate() {
     let no_token_post = client.post(format!("{base}/mcp")).send().await.unwrap();
     assert_eq!(no_token_post.status(), reqwest::StatusCode::UNAUTHORIZED);
 
+    // The gate body must tell a misconfigured client what it expects:
+    // name the service and the credential, so a harness missing its
+    // bearer token can self-diagnose instead of reading a bare
+    // "unauthorized".
+    let gate_body = client.get(format!("{base}/mcp")).send().await.unwrap();
+    let gate_body = gate_body.text().await.unwrap();
+    assert!(
+        gate_body.contains("wrkspc MCP listener"),
+        "gate body must name the service: {gate_body}"
+    );
+    assert!(
+        gate_body.contains("bearer token"),
+        "gate body must name the expected credential: {gate_body}"
+    );
+
     // Wrong token → 401.
     let wrong_token = client
         .get(format!("{base}/mcp"))

@@ -574,8 +574,15 @@ impl HttpListener {
                     if !authorized {
                         // A static status with a static body is an
                         // infallible response: the tuple impl cannot
-                        // fail, so there is no panic path here.
-                        return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized")
+                        // fail, so there is no panic path here. The
+                        // body tells the client what this gate expects:
+                        // a misconfigured harness (missing bearer
+                        // token) must be able to self-diagnose.
+                        return (
+                            axum::http::StatusCode::UNAUTHORIZED,
+                            "unauthorized — wrkspc MCP listener: present the peer bearer token \
+                             for this binding",
+                        )
                             .into_response();
                     }
                     next.run(request).await
