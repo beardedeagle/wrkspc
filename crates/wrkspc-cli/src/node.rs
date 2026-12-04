@@ -36,7 +36,11 @@ pub struct NodeRunArgs {
     #[arg(long)]
     pub hub: Option<String>,
     /// This node's host id (its certificate SAN); required with `--hub`.
-    #[arg(long, requires = "hub")]
+    /// A blank value is rejected at parse time: an empty host id would
+    /// be assigned to the bindings and stick there — the team-mode
+    /// cutover only rewrites the local marker host, so it would never
+    /// run again for those peers.
+    #[arg(long, requires = "hub", value_parser = parse_host_id)]
     pub host_id: Option<String>,
     /// CA PEM to verify the hub's certificate (required with `--hub`).
     #[arg(long, requires = "hub")]
@@ -73,6 +77,16 @@ pub struct NodeRunArgs {
     pub ui_token_file: Option<PathBuf>,
 }
 
+/// Parses `--host-id`: rejects blank values so an empty host id can
+/// never be assigned to the bindings by the team-mode cutover.
+fn parse_host_id(value: &str) -> Result<String, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err("host id must not be empty".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
 /// The node's keychain identity: `--node-name` when given, otherwise the
 /// host id (its certificate SAN, with the `.mtls.devlocal.home.arpa`
 /// suffix trimmed), otherwise `default`.
@@ -104,6 +118,24 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
         return Err("bindings file declares no [[binding]] entries".into());
     }
     let db = canonical_db_path(&args.db)?;
+
+    // The readiness marker announces a serving node; a previous run
+    // that crashed before its clean shutdown leaves a stale marker
+    // that would look ready during this run's startup window. Clear
+    // a regular stale marker now; a symlink at the path is left
+    // alone for the write-time refusal below.
+    let ready_marker = format!("{}.ready", db.display());
+    match std::fs::symlink_metadata(&ready_marker) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {}
+        Ok(_) => tokio::fs::remove_file(&ready_marker)
+            .await
+            .map_err(|e| format!("cannot remove stale readiness marker {ready_marker}: {e}"))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!("cannot stat readiness marker {ready_marker}: {error}").into());
+        }
+    }
+
     let store = Store::open(&db, "wrkspc-node").await?;
 
     // Enrol the operator and the harness bindings. Conversations are
