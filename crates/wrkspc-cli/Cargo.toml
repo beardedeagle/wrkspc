@@ -47,7 +47,7 @@ security-framework-sys = "2"
 # umask, so token files get a current-user-only, inheritance-free ACL
 # through the platform ACL APIs. 0.61 is already in the dependency
 # graph, so this promotes an existing crate rather than adding one.
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
