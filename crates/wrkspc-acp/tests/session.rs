@@ -590,3 +590,16 @@ async fn prompt_for_unknown_session_answers_with_the_protocol_error() {
 
     handle.shutdown().await.expect("shutdown");
 }
+
+/// A hung handshake must not park shutdown: a child that never answers
+/// initialize still ends the session loop when the handle is told to
+/// stop.
+#[tokio::test]
+async fn shutdown_serviced_while_initialize_is_pending() {
+    let (handle, _events) = SessionHandle::spawn(StdioTransport::new("sleep 60"));
+    let result = tokio::time::timeout(Duration::from_secs(10), handle.shutdown()).await;
+    assert!(
+        matches!(result, Ok(Ok(()))),
+        "shutdown must complete while the handshake is pending: {result:?}"
+    );
+}
