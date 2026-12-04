@@ -9,6 +9,15 @@
 
 toolchain := "1.100.1"
 
+# The workspace target directory exactly as cargo resolves it:
+# CARGO_TARGET_DIR and a [build] target-dir config both redirect it,
+# so any recipe that locates an artifact must read this instead of
+# assuming target/. Evaluated lazily, once per invocation; exported so
+# recipe shells can read $target_dir directly. Plain `cargo` (no
+# explicit toolchain) is deliberate: the workspace rust-toolchain.toml
+# pins the toolchain, and target_directory does not depend on it.
+export target_dir := `cargo metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4`
+
 # Pinned OSV Scanner (house battery `osv` gate; platform binary + sha256).
 osv_scanner_version := "2.7.0"
 osv_scanner_dir := justfile_directory() / "output" / "tools" / ("osv-scanner-" + osv_scanner_version)
@@ -189,7 +198,7 @@ docs:
     # Resolve Cargo's effective target directory instead of assuming
     # target/: CARGO_TARGET_DIR or [build] target-dir redirects the
     # doc output too, and the embedded API reference must follow it.
-    target_dir="$(cargo +{{ toolchain }} metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
+
     # mdbook parses the SUMMARY chapter as content: keep the tiny
     # placeholder in src during the build (a full rustdoc index.html
     # panics the mdbook HTML parser), then drop the real tree into the
@@ -227,7 +236,7 @@ docs-serve:
     cp CHANGELOG.md docs/src/changelog.md
     cp deploy/README.md docs/src/hub-container-deployment.md
     cargo +{{ toolchain }} doc --no-deps --workspace --locked
-    target_dir="$(cargo +{{ toolchain }} metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
+
     rm -rf docs/src/rustdoc
     mkdir -p docs/src/rustdoc/wrkspc_core
     printf "# Rust API Reference\\n\\nGenerated API documentation is embedded here at build time.\\n" > docs/src/rustdoc/wrkspc_core/index.html
@@ -275,7 +284,7 @@ no-user-paths:
     # CARGO_TARGET_DIR and a [build] target-dir config redirect it,
     # and scanning the default location would certify a stale binary
     # the recipe never built.
-    target_dir="$(cargo +{{ toolchain }} metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
+
     binary="$target_dir/release/wrkspc"
     if [ ! -f "$binary" ]; then
         echo "no-user-paths FAILED: artifact not found at $binary (is the profile set correctly?)"
@@ -408,12 +417,12 @@ build-matrix level target="native":
         echo "Target: $RUST_TARGET (cargo-zigbuild)"
         just install-target "$RUST_TARGET"
         RUSTUP_TOOLCHAIN="{{ toolchain }}" cargo zigbuild --locked -p wrkspc-cli --bin wrkspc $CARGO_ARGS --target "$RUST_TARGET"
-        target_dir="$(cargo +{{ toolchain }} metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
+
         echo "Output: $target_dir/$RUST_TARGET/$([ "$LEVEL" = "debug" ] && echo "debug" || echo "release")/wrkspc"
     else
         echo "Target: native ($(rustc +{{ toolchain }} -vV | grep host | cut -d' ' -f2))"
         cargo +{{ toolchain }} build --locked $CARGO_ARGS -p wrkspc-cli --bin wrkspc
-        target_dir="$(cargo +{{ toolchain }} metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
+
         echo "Output: $target_dir/$([ "$LEVEL" = "debug" ] && echo "debug" || echo "release")/wrkspc"
     fi
 
@@ -429,7 +438,7 @@ deploy-node $host="":
     set -euo pipefail
     # The real artifact path, as cargo resolves it: a redirected target
     # dir must not leave this recipe deploying a stale default binary.
-    target_dir="$(cargo +{{ toolchain }} metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
+
     binary="$target_dir/release/wrkspc"
     # Keychain grants follow the signature; changing this re-prompts.
     sign_id=io.beardedeagle.wrkspc
@@ -545,7 +554,7 @@ release-tarball target="native":
     # target/: CARGO_TARGET_DIR or [build] target-dir can redirect
     # builds, and packaging must follow the build, not guess, a
     # stale default dir would otherwise package an old binary.
-    target_dir="$(cargo +{{ toolchain }} metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
+
     case "$TARGET" in
         native)
             cargo +{{ toolchain }} build --locked --release -p wrkspc-cli --bin wrkspc
