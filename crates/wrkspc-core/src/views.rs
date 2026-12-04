@@ -125,6 +125,59 @@ impl Store {
         Ok(conversations)
     }
 
+    /// Fetches ONE conversation with its members, in enrolment
+    /// (joined_at) order: the single-get counterpart of
+    /// [`Store::list_conversations`] that scopes the query to the room
+    /// instead of scanning every room and filtering in memory.
+    ///
+    /// * `conversation_id`: the room to fetch.
+    ///
+    /// # Returns
+    ///
+    /// `None` when no such conversation exists.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::Db`] on failure.
+    pub async fn conversation_view(
+        &self,
+        conversation_id: &str,
+    ) -> Result<Option<ConversationView>> {
+        let rows = sqlx::query(
+            "SELECT c.name AS name, c.created_at AS created_at,
+                    c.max_recipients AS max_recipients,
+                    cm.peer_id AS member_id
+             FROM conversations c
+             LEFT JOIN conversation_members cm ON cm.conversation_id = c.id
+             WHERE c.id = ?
+             ORDER BY cm.joined_at ASC",
+        )
+        .bind(conversation_id)
+        .fetch_all(self.pool())
+        .await?;
+        // Members are assembled in Rust in enrolment (joined_at) order:
+        // GROUP_CONCAT's member order is unspecified, and the LEFT JOIN
+        // keeps a zero-member room visible as an empty member list.
+        let mut view: Option<ConversationView> = None;
+        for row in rows {
+            if view.is_none() {
+                view = Some(ConversationView {
+                    id: conversation_id.to_string(),
+                    name: row.get("name"),
+                    created_at: row.get("created_at"),
+                    max_recipients: row.get("max_recipients"),
+                    members: Vec::new(),
+                });
+            }
+            if let Some(member) = row.get::<Option<String>, _>("member_id")
+                && let Some(current) = view.as_mut()
+            {
+                current.members.push(member);
+            }
+        }
+        Ok(view)
+    }
+
     /// Lists a conversation's transcript, oldest first, with per-recipient
     /// delivery states.
     ///
@@ -323,5 +376,38 @@ impl Store {
                 cancel_requested: r.get::<i64, _>("cancel_requested") != 0,
             })
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Store;
+    use sqlx::Row;
+
+    /// The single-get conversation query must drive on the primary
+    /// key, never scan every room: the plan pin keeps it scoped.
+    #[tokio::test]
+    async fn conversation_view_plan_drives_on_the_primary_key() {
+        let store = Store::open_in_memory("perf-plan-conversation")
+            .await
+            .unwrap();
+        let plan: Vec<String> = sqlx::query(
+            "EXPLAIN QUERY PLAN
+             SELECT c.name, c.created_at, c.max_recipients, cm.peer_id
+             FROM conversations c
+             LEFT JOIN conversation_members cm ON cm.conversation_id = c.id
+             WHERE c.id = 'room'",
+        )
+        .fetch_all(store.pool())
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get::<String, _>(3))
+        .collect();
+        let plan = plan.join("\n");
+        assert!(
+            !plan.contains("SCAN conversations"),
+            "the single-get must drive on the primary key: {plan}"
+        );
     }
 }
