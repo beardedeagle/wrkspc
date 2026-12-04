@@ -70,6 +70,13 @@ pub async fn presence_upsert(
         )
             .into_response();
     }
+    if body.name.trim().is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "peer name must not be empty" })),
+        )
+            .into_response();
+    }
     if !wrkspc_core::is_presence_state(&body.state) {
         return (
             StatusCode::BAD_REQUEST,
@@ -262,6 +269,46 @@ mod tests {
             .await
             .unwrap()
             .status()
+    }
+
+    /// A blank peer name is refused at the boundary: a roster card with
+    /// an empty display name must never persist.
+    #[tokio::test]
+    async fn blank_peer_name_is_refused() {
+        let store = Store::open_in_memory("presence-route-blank-name")
+            .await
+            .unwrap();
+        let router = router_under_test(PresenceState::new(
+            store.clone(),
+            "https://hub.test".to_string(),
+            true,
+        ));
+        let builder = axum::http::Request::builder()
+            .method("POST")
+            .uri("/presence")
+            .header(CONTENT_TYPE, "application/json")
+            .header("x-wrkspc-peer", identity("node-test-1"));
+        let response = router
+            .oneshot(
+                builder
+                    .body(Body::from(
+                        serde_json::json!({
+                            "peerId": "codex",
+                            "name": "   ",
+                            "class": "harness",
+                            "state": "connected",
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert!(
+            store.roster_entry("codex").await.unwrap().is_none(),
+            "a blank name must never enrol a peer"
+        );
     }
 
     #[tokio::test]

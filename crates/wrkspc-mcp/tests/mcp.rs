@@ -151,6 +151,30 @@ async fn post_message_accepts_and_replays_idempotently() {
     );
 }
 
+/// Blank content is refused before it can commit an empty turn.
+#[tokio::test]
+async fn post_message_refuses_blank_content() {
+    let (_store, _operator, _agent, conversation, server) = seeded().await;
+    let client = connect(server).await;
+
+    let result = call_result(
+        &client,
+        "post-message",
+        serde_json::json!({
+            "conversation_id": conversation,
+            "idempotency_key": "key-blank",
+            "content": "   ",
+        }),
+    )
+    .await
+    .expect("the refusal must arrive as an is_error envelope");
+    let refusal = error_text(&result, "blank content refusal");
+    assert!(
+        refusal.contains("blank"),
+        "the blank-content refusal must surface: {refusal}"
+    );
+}
+
 /// With no explicit recipients, the post wakes nobody.
 ///
 /// Fan-out by default turned four agents in one room into a broadcast storm:
