@@ -702,3 +702,60 @@ async fn post_message_rejects_recipient_lists_over_the_room_cap() {
         "the envelope must name the actual count and the limit: {text}"
     );
 }
+
+/// A blank idempotency key is refused: every blank-key post would
+/// dedupe against the first one, conflating distinct messages behind
+/// one empty key.
+#[tokio::test]
+async fn post_message_rejects_a_blank_idempotency_key() {
+    let (_store, _operator, _agent, conversation, server) = seeded().await;
+    let client = connect(server).await;
+    let args = serde_json::json!({
+        "conversation_id": conversation,
+        "idempotency_key": "   ",
+        "content": "hello",
+    });
+    let result = call_result(&client, "post-message", args)
+        .await
+        .expect("the refusal must arrive as an is_error envelope");
+    let text = error_text(&result, "blank idempotency key");
+    assert!(text.contains("idempotency_key"), "got: {text}");
+}
+
+/// In hub mode the reply must not claim local execution: the node
+/// creates no local intents; the hub gates and raises the delivery.
+#[tokio::test]
+async fn hub_mode_summary_does_not_claim_local_execution() {
+    let store = Store::open_in_memory("hub-mode-summary").await.unwrap();
+    store
+        .ensure_peer("operator", "operator", "human")
+        .await
+        .unwrap();
+    store
+        .ensure_peer("agent", "agent", "harness")
+        .await
+        .unwrap();
+    store
+        .ensure_peer("agent-2", "agent-2", "harness")
+        .await
+        .unwrap();
+    let conversation = store
+        .create_conversation(&["operator", "agent", "agent-2"])
+        .await
+        .unwrap();
+    let client = connect(McpServer::new(store, "agent".to_string(), true)).await;
+    let args = serde_json::json!({
+        "conversation_id": conversation,
+        "idempotency_key": "hub-mode-key",
+        "content": "hello",
+        "execution_requested": true,
+        "recipients": ["agent-2"],
+    });
+    let first = call(&client, "post-message", args).await;
+    let text = text_of(&first);
+    assert!(text.contains("execution requested"), "got: {text}");
+    assert!(
+        !text.contains("execution starts for"),
+        "hub mode must not claim local execution: {text}"
+    );
+}
