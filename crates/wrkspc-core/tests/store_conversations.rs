@@ -553,6 +553,10 @@ async fn delete_conversation_cleans_tasks_committed_while_it_holds_the_write_loc
             .await
             .unwrap();
     assert_eq!(messages, 0, "the room's messages are gone");
+
+    // The file-backed database and its WAL, shared-memory, and lock
+    // sidecars are cleaned up; a test must not leak temp files.
+    common::cleanup_temp_db(&path);
 }
 
 /// The operator may cap a room at any value from 1 up to the system

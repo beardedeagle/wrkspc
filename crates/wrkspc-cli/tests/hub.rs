@@ -282,6 +282,7 @@ fn mtls_hub_requests_certs_and_route_gates_the_bare_client() {
         result.is_err(),
         "the deny-list must drop the listed identity: {result:?}"
     );
+    common::cleanup(&pki_dir);
 }
 
 /// The handshake-level deny gate must refuse a denied serial on EVERY
@@ -322,6 +323,7 @@ fn denied_serial_is_dropped_on_every_handshake() {
         );
     }
     drop(hub);
+    common::cleanup(&pki_dir);
 }
 
 /// Revocation bites an ESTABLISHED connection: the deny gate is
@@ -424,6 +426,7 @@ fn revocation_denies_the_next_request_on_a_pooled_connection() {
         403,
         "the pooled connection must be denied after the ban"
     );
+    common::cleanup(&pki_dir);
 }
 
 /// Sends a bare (cert-less) GET to the A2A subtree with a forged
@@ -471,6 +474,7 @@ fn forged_peer_stamp_is_cleared_for_certless_connections() {
         "a forged stamp must not pass the stamp gate"
     );
     drop(hub);
+    common::cleanup(&pki_dir);
 }
 
 /// A trailing slash on --card-url must not double the separator in the
@@ -509,6 +513,7 @@ fn card_url_is_sanitized_on_the_served_card() {
         "a doubled separator must never be advertised: {body}"
     );
     drop(hub);
+    common::cleanup(&pki_dir);
 }
 
 /// A misconfigured start (a revoke list without TLS) must fail before
