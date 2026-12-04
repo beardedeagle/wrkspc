@@ -257,6 +257,9 @@ pub async fn run_poll_loop(
             break;
         }
         let _rooms = sync_conversations(&client, &hub_url, &store).await;
+        if *shutdown.borrow() {
+            break;
+        }
 
         // Node → hub outcome leg: terminal attempt results for
         // hub-originated deliveries ride a stamped `delivery-report`

@@ -651,6 +651,193 @@ async fn shutdown_landing_mid_tick_stops_the_remaining_legs() {
     let _ = server.await;
 }
 
+/// A shutdown landing during the conversations leg stops the outcome
+/// leg: no delivery-report may leave the node after the shutdown.
+#[tokio::test]
+async fn shutdown_during_conversations_skips_the_outcome_leg() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    let conversations_entered = Arc::new(tokio::sync::Notify::new());
+    let conversations_entered_route = conversations_entered.clone();
+    let conversations_release = Arc::new(tokio::sync::Notify::new());
+    let conversations_release_route = conversations_release.clone();
+    let report_hit = Arc::new(AtomicBool::new(false));
+    let report_hit_route = report_hit.clone();
+    let router = axum::Router::new()
+        .route(
+            "/jsonrpc",
+            axum::routing::post(|body: axum::body::Bytes| async move {
+                let request: serde_json::Value =
+                    serde_json::from_slice(&body).expect("jsonrpc request parses");
+                axum::Json(serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": request["id"],
+                    "result": {
+                        "tasks": [],
+                        "nextPageToken": "",
+                        "pageSize": 0,
+                        "totalSize": 0,
+                    },
+                }))
+            }),
+        )
+        .route(
+            "/roster",
+            axum::routing::get(|| async { axum::Json(serde_json::json!([])) }),
+        )
+        .route(
+            "/conversations",
+            axum::routing::get(move || {
+                let entered = conversations_entered_route.clone();
+                let release = conversations_release_route.clone();
+                async move {
+                    // Report the stall so the shutdown can land
+                    // mid-tick, deterministically.
+                    entered.notify_waiters();
+                    release.notified().await;
+                    axum::Json(serde_json::json!([]))
+                }
+            }),
+        )
+        .route(
+            "/delivery-report",
+            axum::routing::post(move |body: axum::body::Bytes| {
+                let report_hit = report_hit_route.clone();
+                async move {
+                    let _ = body;
+                    report_hit.store(true, Ordering::SeqCst);
+                    axum::Json(serde_json::json!({"ok": true}))
+                }
+            }),
+        )
+        .route(
+            "/reconciliation-decisions",
+            axum::routing::get(|| async { axum::Json(serde_json::json!([])) }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, router)
+            .with_graceful_shutdown(async move {
+                let _ = rx.await;
+            })
+            .await
+            .unwrap();
+    });
+
+    // Seed one hub-originated delivery whose terminal outcome is
+    // pending: without the shutdown gate, the outcome leg would post
+    // it to /delivery-report on the very next tick.
+    let store = Store::open_in_memory("shutdown-conversations")
+        .await
+        .unwrap();
+    store
+        .ensure_peer("operator", "operator", "human")
+        .await
+        .unwrap();
+    store
+        .ensure_peer_on_host("codex", "codex", "harness", "far-host")
+        .await
+        .unwrap();
+    let conversation = store
+        .create_conversation(&["operator", "codex"])
+        .await
+        .unwrap();
+    let mirrored_id = store
+        .accept_message(
+            &conversation,
+            "operator",
+            "key-seed-outcome",
+            "seed",
+            true,
+            &[wrkspc_core::RecipientRequest {
+                peer_id: "codex".to_string(),
+                execution_requested: true,
+            }],
+        )
+        .await
+        .map(|outcome| match outcome {
+            wrkspc_core::AcceptOutcome::Accepted { message_id } => message_id,
+            other => panic!("expected fresh acceptance, got {other:?}"),
+        })
+        .unwrap();
+    let hub_task_id = wrkspc_core::tasks::delivery_task_id("hub-msg-1", "codex");
+    let mut task = wrkspc_core::DeliveryEnvelope {
+        kind: "delivery".to_string(),
+        message_id: "hub-msg-1".to_string(),
+        origin_message_id: None,
+        conversation_id: conversation.clone(),
+        sender_peer: "operator".to_string(),
+        sender_name: "operator".to_string(),
+        sender_class: "human".to_string(),
+        sender_host: "hub".to_string(),
+        recipient_peer: "codex".to_string(),
+        recipient_name: "codex".to_string(),
+        recipient_class: "harness".to_string(),
+        content: String::new(),
+        execution_requested: true,
+        guidance: Vec::new(),
+    }
+    .to_task_json(&hub_task_id, "node-work-mac");
+    task["status"]["state"] = "TASK_STATE_COMPLETED".into();
+    store
+        .task_create(
+            &hub_task_id,
+            "node-work-mac",
+            "completed",
+            true,
+            &task.to_string(),
+        )
+        .await
+        .unwrap();
+    let attempt_id = store.claim_intent(&mirrored_id, "codex").await.unwrap();
+    store
+        .mark_terminal(
+            &attempt_id,
+            wrkspc_core::AttemptState::Completed,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let poll = tokio::spawn(super::poll_loop::run_poll_loop(
+        super::poll_loop::PollLoopConfig {
+            client: reqwest::Client::new(),
+            hub_url: format!("http://{addr}"),
+            store,
+            host_id: "node-test-1".to_string(),
+            instance_id: "shutdown-instance".to_string(),
+            interval: Duration::from_millis(50),
+            presence: None,
+        },
+        shutdown_rx,
+    ));
+
+    // Wait until the conversations leg is stalled, then land the
+    // shutdown there and release the leg.
+    tokio::time::timeout(Duration::from_secs(10), conversations_entered.notified())
+        .await
+        .expect("the poll loop never reached the conversations leg");
+    let _ = shutdown_tx.send(true);
+    conversations_release.notify_waiters();
+    tokio::time::timeout(Duration::from_secs(10), poll)
+        .await
+        .expect("the loop exits after shutdown")
+        .unwrap();
+
+    assert!(
+        !report_hit.load(Ordering::SeqCst),
+        "no delivery-report may leave after the shutdown"
+    );
+
+    tx.send(()).ok();
+    let _ = server.await;
+}
+
 #[tokio::test]
 async fn failed_hub_send_leaves_the_message_pending() {
     let store = Store::open_in_memory("sync-fail").await.unwrap();

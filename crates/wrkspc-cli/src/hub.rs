@@ -515,9 +515,10 @@ async fn require_peer_stamp(
 /// refused, a FIFO would block the open indefinitely), bounded in
 /// size, and every line must be hex: a malformed line fails the load,
 /// since a typo that silently vanished would leave a peer allowed.
-/// Entries are normalized exactly like a presented leaf serial (whole
-/// leading zero bytes stripped, never nibbles), so a padded entry
-/// still matches the form the TLS accept loop checks.
+/// Entries are normalized exactly like a presented leaf serial
+/// (lowercased, whole leading zero bytes stripped, never nibbles), so
+/// a padded or uppercase entry still matches the form the TLS accept
+/// loop checks.
 ///
 /// `path` is the optional file path.
 ///
@@ -569,14 +570,18 @@ fn load_deny_list(path: Option<&Path>) -> Result<HashSet<String>, Box<dyn std::e
             )
             .into());
         }
-        // Normalize exactly like a presented leaf serial: whole leading
-        // zero bytes are stripped (never nibbles), so a padded entry
-        // matches the form the TLS accept loop checks.
-        let normalized = line.trim_start_matches("00");
+        // Normalize exactly like a presented leaf serial: lowercased,
+        // whole leading zero bytes are stripped (never nibbles), so a
+        // padded or uppercase entry matches the form the TLS accept
+        // loop checks.
+        let normalized = line
+            .to_ascii_lowercase()
+            .trim_start_matches("00")
+            .to_string();
         set.insert(if normalized.is_empty() {
             "0".to_string()
         } else {
-            normalized.to_string()
+            normalized
         });
         if set.len() > MAX_DENY_LIST_LINES {
             return Err(format!(
@@ -656,8 +661,9 @@ mod tests {
     }
 
     /// Padded serials normalize like presented leaf serials: whole
-    /// leading zero bytes are stripped, never nibbles, so a padded
-    /// entry still matches what the TLS accept loop checks.
+    /// leading zero bytes are stripped, never nibbles, and entries are
+    /// lowercased, so a padded or uppercase entry still matches what
+    /// the TLS accept loop checks.
     #[test]
     fn deny_list_strips_whole_leading_zero_bytes_only() {
         let path = write_deny_list("padded", "00A1B2C3\naabb\n0a\n");
@@ -666,9 +672,10 @@ mod tests {
         assert!(set.contains("aabb"), "an unpadded serial must survive");
         assert!(set.contains("0a"), "a half-byte prefix is never stripped");
         assert!(
-            !set.contains("00a1b2c3"),
-            "the padded form itself must not survive"
+            !set.contains("00a1b2c3") && !set.contains("A1B2C3"),
+            "the padded or uppercase form itself must not survive"
         );
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
     /// A non-hex line fails the load (fail closed): a typo must never
@@ -680,6 +687,7 @@ mod tests {
             load_deny_list(Some(&path)).is_err(),
             "a non-hex line must fail"
         );
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
     /// An empty file is an empty deny set, and a missing path is an
@@ -695,5 +703,6 @@ mod tests {
             load_deny_list(None).unwrap().is_empty(),
             "no revoke list is an empty deny set"
         );
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 }
