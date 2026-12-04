@@ -39,6 +39,51 @@ impl std::fmt::Debug for PollLoopConfig {
             .finish_non_exhaustive()
     }
 }
+
+/// Serializes one hub task page into mirrorable rows.
+///
+/// Terminal rows are skipped BEFORE serialization: the delivery pass
+/// never consumes them, so serializing them would waste work and,
+/// worse, count them toward the mirror buffer cap. The walk still
+/// passes through terminal pages, subject to a separate request cap.
+pub(crate) fn task_rows_from_page(tasks: &[a2a::Task]) -> Vec<TaskRow> {
+    tasks
+        .iter()
+        .filter_map(|task| {
+            if task.status.state.is_terminal() {
+                return None;
+            }
+            // A task that cannot be serialized cannot be mirrored or
+            // acked: skip it loudly (the hub keeps it pollable, so it
+            // retries next tick) instead of storing an empty task_json
+            // that the delivery parser would then skip forever,
+            // silently.
+            let task_json = match serde_json::to_string(task) {
+                Ok(json) => json,
+                Err(error) => {
+                    tracing::warn!(
+                        %error,
+                        task_id = %task.id,
+                        "hub task serialization failed; skipping this tick"
+                    );
+                    return None;
+                }
+            };
+            Some(TaskRow {
+                task_id: task.id.clone(),
+                context_id: task.context_id.clone(),
+                state: wrkspc_a2a::state_mapping::task_state_literal(&task.status.state)
+                    .to_string(),
+                terminal: false,
+                task_json,
+                version: 0,
+                created_at: String::new(),
+                updated_at: String::new(),
+            })
+        })
+        .collect()
+}
+
 /// Runs the node's poll loop: delivery claim/mirror/ack, node → hub
 /// message propagation, presence upload, and roster mirroring.
 ///
@@ -78,20 +123,20 @@ pub async fn run_poll_loop(
             }
         }
         let mut tasks: Vec<TaskRow> = Vec::new();
-        // The hub pages the queue (50 tasks newest-first by default) and
-        // keeps terminal rows, so a queue deeper than one page must be
-        // walked or older pending deliveries stay unreachable forever.
-        // Walk until the hub stops returning a page token, but bound the
-        // walk: a hub that never returns an empty token (or a queue
-        // deeper than sane) must not wedge this tick, starve the
-        // outbound/presence/outcome legs, or grow the row buffer without
-        // bound. The remainder reconciles next tick.
+        // Bound both requests and the mirror buffer. Terminal rows take
+        // no buffer space, but a terminal backlog must still yield to the
+        // remaining poll legs. Keep the cursor for the next tick.
+        const TASK_PAGE_SIZE: i32 = 50;
+        const MAX_TASK_PAGES_PER_TICK: usize = 20;
         const MAX_TASKS_PER_TICK: usize = 1000;
-        loop {
+        for page_number in 1..=MAX_TASK_PAGES_PER_TICK {
+            if *shutdown.borrow() {
+                return;
+            }
             let request = a2a::ListTasksRequest {
                 context_id: Some(host_id.clone()),
                 status: None,
-                page_size: None,
+                page_size: Some(TASK_PAGE_SIZE),
                 page_token: (!page_token.is_empty()).then(|| page_token.clone()),
                 status_timestamp_after: None,
                 history_length: None,
@@ -100,55 +145,21 @@ pub async fn run_poll_loop(
             };
             match a2a.list_tasks(&request).await {
                 Ok(response) => {
-                    let rows: Vec<TaskRow> = response
-                        .tasks
-                        .iter()
-                        .filter_map(|task| {
-                            // A task that cannot be serialized cannot be
-                            // mirrored or acked: skip it loudly (the hub
-                            // keeps it pollable, so it retries next tick)
-                            // instead of storing an empty task_json that
-                            // the delivery parser would then skip
-                            // forever, silently.
-                            let task_json = match serde_json::to_string(task) {
-                                Ok(json) => json,
-                                Err(error) => {
-                                    tracing::warn!(
-                                        %error,
-                                        task_id = %task.id,
-                                        "hub task serialization failed; skipping this tick"
-                                    );
-                                    return None;
-                                }
-                            };
-                            Some(TaskRow {
-                                task_id: task.id.clone(),
-                                context_id: task.context_id.clone(),
-                                state: wrkspc_a2a::state_mapping::task_state_literal(
-                                    &task.status.state,
-                                )
-                                .to_string(),
-                                terminal: task.status.state.is_terminal(),
-                                task_json,
-                                version: 0,
-                                created_at: String::new(),
-                                updated_at: String::new(),
-                            })
-                        })
-                        .collect();
+                    let rows = task_rows_from_page(&response.tasks);
                     tasks.extend(rows);
                     // Capture the cursor BEFORE the cap check: on a
                     // capped tick the saved token resumes the walk on
                     // the NEXT tick instead of re-fetching this page.
                     page_token = response.next_page_token;
-                    if tasks.len() >= MAX_TASKS_PER_TICK {
-                        tracing::warn!(
-                            tasks = tasks.len(),
-                            "hub queue exceeds the per-tick walk cap; the remainder reconciles next tick"
-                        );
+                    if page_token.is_empty() {
                         break;
                     }
-                    if page_token.is_empty() {
+                    if page_number == MAX_TASK_PAGES_PER_TICK || tasks.len() >= MAX_TASKS_PER_TICK {
+                        tracing::debug!(
+                            pages = page_number,
+                            tasks = tasks.len(),
+                            "hub queue walk reached its per-tick cap; resuming next tick"
+                        );
                         break;
                     }
                 }
@@ -157,6 +168,9 @@ pub async fn run_poll_loop(
                     break;
                 }
             }
+        }
+        if *shutdown.borrow() {
+            break;
         }
         if !tasks.is_empty() {
             let outcome = process_deliveries(
@@ -217,6 +231,11 @@ pub async fn run_poll_loop(
                 );
             }
         }
+        // A shutdown landed while the walk was in flight: stop between
+        // legs instead of running the rest of the tick.
+        if *shutdown.borrow() {
+            break;
+        }
 
         // Node → hub propagation: messages originated by this node's
         // harness peers ride a stamped `message/send` back to the hub,
@@ -225,15 +244,29 @@ pub async fn run_poll_loop(
         // both ends: the hub dedups on the message id, the local ledger
         // prevents re-sends.
         let _sent = sync_outbound(&a2a, &store, &host_id).await;
+        if *shutdown.borrow() {
+            break;
+        }
 
         // A2A-first discovery (HLD rev0.9): upload this node's peer
         // states and mirror the hub's roster for harness reads.
         if let Some(source) = &presence {
             let decls = source.decls().await;
             let _accepted = upload_presence(&client, &hub_url, &decls).await;
+            // A shutdown landing during the upload must not let the
+            // roster leg start a fresh request behind its back.
+            if *shutdown.borrow() {
+                break;
+            }
         }
         let _refreshed = sync_roster(&client, &hub_url, &store).await;
+        if *shutdown.borrow() {
+            break;
+        }
         let _rooms = sync_conversations(&client, &hub_url, &store).await;
+        if *shutdown.borrow() {
+            break;
+        }
 
         // Node → hub outcome leg: terminal attempt results for
         // hub-originated deliveries ride a stamped `delivery-report`
@@ -277,6 +310,7 @@ pub async fn run_poll_loop(
                     "instanceId": instance_id,
                     "attemptId": report.attempt_id,
                     "state": report.state,
+                    "stopReason": report.stop_reason,
                     "recordedAt": chrono::Utc::now().to_rfc3339(),
                     "guidanceDelivered": guidance_delivered,
                 }))
@@ -314,6 +348,9 @@ pub async fn run_poll_loop(
             {
                 tracing::warn!(%error, attempt_id = %report.attempt_id, "outcome ledger write failed");
             }
+        }
+        if *shutdown.borrow() {
+            break;
         }
 
         // Hub -> node reconciliation leg: operator decisions queued on

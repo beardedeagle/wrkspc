@@ -459,19 +459,39 @@ fn acquire_db_lock(db: &std::path::Path) -> Result<std::path::PathBuf, Box<dyn s
     }
 }
 
-/// Whether a pid names a live process. `kill(pid, 0)` probes existence
-/// without signalling; a negative result covers both "no such process"
-/// and "not ours".
+/// The raw `kill(pid, 0)` result: 0 when the process exists and is
+/// signal-able, the errno otherwise.
 #[allow(unsafe_code)]
-fn pid_alive(pid: i32) -> bool {
+fn pid_probe(pid: i32) -> i32 {
     // SAFETY: `pid` is a parsed positive integer and the signal is 0
     // (probe-only); no memory is touched.
-    unsafe { libc::kill(pid, 0) == 0 }
+    unsafe {
+        if libc::kill(pid, 0) == 0 {
+            0
+        } else {
+            std::io::Error::last_os_error().raw_os_error().unwrap_or(-1)
+        }
+    }
+}
+
+/// A probe errno means dead ONLY when the process does not exist
+/// (ESRCH). EPERM — the process exists but is owned by another user —
+/// counts as alive: a cross-user owner must never be misread as a
+/// stale lock, or two processes could open one database. Unknown
+/// errnos fail closed (alive) too.
+fn pid_alive_from_errno(errno: i32) -> bool {
+    errno != libc::ESRCH
+}
+
+/// Whether a pid names a live process, via a `kill(pid, 0)` existence
+/// probe that never signals. Only "no such process" reads as dead.
+fn pid_alive(pid: i32) -> bool {
+    pid_alive_from_errno(pid_probe(pid))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{acquire_db_lock, pid_alive};
+    use super::{acquire_db_lock, pid_alive, pid_alive_from_errno};
 
     fn scratch_db() -> std::path::PathBuf {
         std::env::temp_dir().join(format!(
@@ -506,8 +526,28 @@ mod tests {
     }
 
     #[test]
-    fn pid_probe_rejects_impossible_pids() {
+    fn impossible_pid_is_dead_and_own_pid_is_alive() {
         assert!(!pid_alive(999_999), "an impossible pid is not alive");
         assert!(pid_alive(std::process::id() as i32), "our own pid is alive");
+    }
+
+    /// The fail-closed contract: only no-such-process reads as dead.
+    /// EPERM (a live cross-user owner) and unknown errnos read alive,
+    /// so a stale-lock takeover can never open a database twice.
+    #[test]
+    fn eperm_and_unknown_errnos_read_alive_not_stale() {
+        assert!(pid_alive_from_errno(0), "probe success is alive");
+        assert!(
+            pid_alive_from_errno(libc::EPERM),
+            "a cross-user live owner is alive"
+        );
+        assert!(
+            !pid_alive_from_errno(libc::ESRCH),
+            "only no-such-process is dead"
+        );
+        assert!(
+            pid_alive_from_errno(libc::EINVAL),
+            "unknown errnos fail closed"
+        );
     }
 }

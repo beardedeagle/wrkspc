@@ -34,13 +34,13 @@
 # boundary) is digest-pinned below, and every dependency is locked +
 # audited, so the builder image's mutability does not change what
 # ships.
-FROM rust:1.99.1-slim-bookworm AS build
+FROM rust:1.100.1-slim-bookworm AS build
 WORKDIR /src
 COPY . .
 # --locked (the container build must respect Cargo.lock like every
 # other gate) and the same path-remapping policy as the justfile-level
 # RUSTFLAGS, adjusted for the image's cargo home.
-ENV RUSTFLAGS="--remap-path-prefix=/usr/local/cargo/registry=/registry/src --remap-path-prefix=/usr/local/cargo/git=/git --remap-path-prefix=/src=/wrkspc"
+ENV RUSTFLAGS="--remap-path-prefix=/usr/local/cargo/registry=/registry/src --remap-path-prefix=/usr/local/cargo/git=/git --remap-path-prefix=/usr/local/rustup=/rustup --remap-path-prefix=/src=/wrkspc"
 RUN cargo build --release --locked -p wrkspc-cli --bin wrkspc \
     && mkdir -p /data \
     && touch /data/.keep \

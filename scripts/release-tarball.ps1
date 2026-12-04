@@ -7,7 +7,7 @@ because just 1.51 runs each non-shebang recipe line in a fresh shell.
 .PARAMETER Target
     Just leg name: 'windows' (x86_64 MSVC) or 'windows-arm' (arm64 MSVC).
 .PARAMETER Toolchain
-    rustup toolchain override, e.g. '1.99.1' (see rust-toolchain.toml).
+    rustup toolchain override, e.g. '1.100.1' (see rust-toolchain.toml).
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Target,

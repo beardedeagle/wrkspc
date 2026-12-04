@@ -852,7 +852,11 @@ function clock(iso) {
 
 function age(updatedAt) {
   if (!updatedAt) return "";
-  const seconds = Math.max(0, Math.round((Date.now() - Date.parse(updatedAt)) / 1000));
+  const ms = Date.parse(updatedAt);
+  // Invalid-but-truthy timestamps parse to NaN, which Math.max would
+  // propagate into every branch below, rendering "NaN d ago".
+  if (Number.isNaN(ms)) return "";
+  const seconds = Math.max(0, Math.round((Date.now() - ms) / 1000));
   if (seconds < 60) return seconds + "s ago";
   if (seconds < 3600) return Math.round(seconds / 60) + "m ago";
   if (seconds < 86400) return Math.round(seconds / 3600) + "h ago";

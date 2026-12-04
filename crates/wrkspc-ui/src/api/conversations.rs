@@ -28,11 +28,9 @@ pub(crate) async fn conversation(
 ) -> Result<Json<ConversationView>, (StatusCode, Json<Value>)> {
     let conversation = state
         .store
-        .list_conversations()
+        .conversation_view(&id)
         .await
         .map_err(store_error)?
-        .into_iter()
-        .find(|c| c.id == id)
         .ok_or_else(|| {
             (
                 StatusCode::NOT_FOUND,
@@ -102,11 +100,9 @@ pub(crate) async fn rename_conversation(
     }
     let conversation = state
         .store
-        .list_conversations()
+        .conversation_view(&id)
         .await
         .map_err(store_error)?
-        .into_iter()
-        .find(|row| row.id == id)
         .ok_or_else(|| {
             (
                 StatusCode::NOT_FOUND,

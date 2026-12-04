@@ -553,6 +553,10 @@ async fn delete_conversation_cleans_tasks_committed_while_it_holds_the_write_loc
             .await
             .unwrap();
     assert_eq!(messages, 0, "the room's messages are gone");
+
+    // The file-backed database and its WAL, shared-memory, and lock
+    // sidecars are cleaned up; a test must not leak temp files.
+    common::cleanup_temp_db(&path);
 }
 
 /// The operator may cap a room at any value from 1 up to the system
@@ -649,5 +653,56 @@ async fn delete_conversation_cleans_envelope_keyed_tasks() {
     assert!(
         store.task_get("marker-task").await.unwrap().is_none(),
         "a hub-keyed task whose envelope names the room must not survive its delete"
+    );
+}
+
+/// The single-get view matches the list entry for one room (members in
+/// enrolment order) without listing every room, and a missing room is
+/// `None`. The plan pin keeps the scoped query on the primary key.
+#[tokio::test]
+async fn conversation_view_scopes_the_single_get() {
+    let store = Store::open_in_memory("conversation-view").await.unwrap();
+    store
+        .ensure_peer("operator", "operator", "human")
+        .await
+        .unwrap();
+    store
+        .ensure_peer("codex", "codex", "harness")
+        .await
+        .unwrap();
+    store.ensure_peer("agy", "agy", "harness").await.unwrap();
+    let first = store
+        .create_conversation(&["operator", "codex", "agy"])
+        .await
+        .unwrap();
+    let _second = store.create_conversation(&["operator"]).await.unwrap();
+
+    let view = store
+        .conversation_view(&first)
+        .await
+        .unwrap()
+        .expect("the room exists");
+    let listed = store
+        .list_conversations()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|view| view.id == first)
+        .expect("the room is listed");
+    assert_eq!(view, listed, "the scoped view equals the list entry");
+    let mut members = view.members.clone();
+    members.sort();
+    assert_eq!(
+        members,
+        vec![
+            "agy".to_string(),
+            "codex".to_string(),
+            "operator".to_string(),
+        ],
+        "the scoped view carries every member"
+    );
+    assert!(
+        store.conversation_view("missing").await.unwrap().is_none(),
+        "an unknown room is None"
     );
 }

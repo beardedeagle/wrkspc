@@ -115,7 +115,12 @@ fn flags_from_argv(argv: &[String]) -> Resolved {
 fn launchd_node_argv(home: &Path) -> Option<Vec<String>> {
     let agents = home.join("Library/LaunchAgents");
     for entry in std::fs::read_dir(agents).ok()? {
-        let path = entry.ok()?.path();
+        // One unreadable direntry must not abort the whole scan: skip
+        // it, the node's own plist is read independently.
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let path = entry.path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("plist") {
             continue;
         }

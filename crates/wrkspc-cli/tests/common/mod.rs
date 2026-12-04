@@ -59,12 +59,28 @@ pub fn scratch_dir(tag: &str) -> PathBuf {
 /// Locates the fake ACP agent binary, ensuring it is up to date (it is
 /// a dependency crate's test-support bin, so `CARGO_BIN_EXE` cannot
 /// name it from this package's tests and a stale copy would silently
-/// miss new crash knobs). Cargo no-ops when the binary is fresh.
+/// miss new crash knobs). Cargo no-ops when the binary is fresh, and
+/// `--locked` keeps the build on the audited dependency graph. The
+/// toolchain resolves through the workspace's `rust-toolchain.toml`
+/// like every other cargo invocation.
 pub fn fake_agent_path() -> PathBuf {
+    // The ACTUAL build profile: option_env!("PROFILE") is compile-time
+    // and unset for test targets, so a release-mode run would look for
+    // the binary under `debug`; debug_assertions follows the real
+    // profile of this very binary, and the build below targets the
+    // same profile the path resolves.
+    let profile = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
     let status = Command::new("cargo")
         .args([
             "build",
+            "--locked",
             "--quiet",
+            "--profile",
+            profile,
             "-p",
             "wrkspc-acp",
             "--bin",
@@ -80,7 +96,6 @@ pub fn fake_agent_path() -> PathBuf {
                 .join("../..")
                 .join("target")
         });
-    let profile = option_env!("PROFILE").unwrap_or("debug");
     target_dir.join(profile).join("fake-acp-agent")
 }
 

@@ -45,47 +45,71 @@ impl Store {
     ///
     /// # Returns
     ///
-    /// The pending messages in commit order (oldest first).
+    /// The pending messages in creation order (oldest first), with insert
+    /// order breaking timestamp ties.
     ///
     /// # Errors
     ///
     /// Returns [`StoreError::Db`] on failure.
     pub async fn hub_pending_outbound(&self, host_id: &str) -> Result<Vec<OutboundMessage>> {
+        // Two bulk queries instead of one join: a recipient join repeats
+        // the full message body once per recipient, and fetch_all holds
+        // every decoded copy until the fold. Fetch the messages in
+        // creation order with insert order breaking timestamp ties, then
+        // one indexed recipient query keyed on the pending ids. A message
+        // with no committed recipient rows (a post that addressed
+        // nobody) still ships with an empty recipient list.
         let rows = sqlx::query(
-            "SELECT m.id, m.conversation_id, m.sender_id, m.content, m.execution_requested
+            "SELECT m.id, m.conversation_id, m.sender_id, m.content,
+                    m.execution_requested
              FROM messages m
              JOIN peers p ON p.id = m.sender_id
              WHERE p.host_id = ?
                AND m.id NOT IN (SELECT message_id FROM hub_outbound)
-             ORDER BY m.created_at",
+             ORDER BY m.created_at, m.rowid",
         )
         .bind(host_id)
         .fetch_all(self.pool())
         .await?;
-        let mut messages = Vec::with_capacity(rows.len());
+        let mut messages: Vec<OutboundMessage> = Vec::with_capacity(rows.len());
         for row in rows {
-            let message_id: String = row.get("id");
-            // The committed recipient list is the routing the hub must
-            // preserve: it was resolved once at local acceptance
-            // (explicit recipients, then @mentions; a post that named
-            // nobody committed no rows and wakes nobody at the hub).
-            let recipient_rows = sqlx::query(
-                "SELECT peer_id FROM message_recipients WHERE message_id = ? ORDER BY rowid",
-            )
-            .bind(&message_id)
-            .fetch_all(self.pool())
-            .await?;
             messages.push(OutboundMessage {
-                message_id,
+                message_id: row.get("id"),
                 conversation_id: row.get("conversation_id"),
                 sender_peer: row.get("sender_id"),
                 content: row.get("content"),
                 execution_requested: row.get("execution_requested"),
-                recipients: recipient_rows
-                    .into_iter()
-                    .map(|r| r.get("peer_id"))
-                    .collect(),
+                recipients: Vec::new(),
             });
+        }
+        if messages.is_empty() {
+            return Ok(messages);
+        }
+        let ids: Vec<&str> = messages
+            .iter()
+            .map(|message| message.message_id.as_str())
+            .collect();
+        let placeholders = vec!["?"; ids.len()].join(", ");
+        let sql = format!(
+            "SELECT message_id, peer_id FROM message_recipients
+             WHERE message_id IN ({placeholders}) ORDER BY rowid"
+        );
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+        for id in ids {
+            query = query.bind(id);
+        }
+        let positions: std::collections::HashMap<String, usize> = messages
+            .iter()
+            .enumerate()
+            .map(|(index, message)| (message.message_id.clone(), index))
+            .collect();
+        for row in query.fetch_all(self.pool()).await? {
+            let message_id: String = row.get("message_id");
+            if let Some(index) = positions.get(message_id.as_str())
+                && let Some(peer) = row.get::<Option<String>, _>("peer_id")
+            {
+                messages[*index].recipients.push(peer);
+            }
         }
         Ok(messages)
     }
@@ -522,7 +546,7 @@ impl Store {
             );
         }
         let rows = sqlx::query(
-            "SELECT a.id AS attempt_id, a.state,
+            "SELECT a.id AS attempt_id, a.state, a.stop_reason,
                     i.message_id, i.recipient_id,
                     m.conversation_id, m.idempotency_key
              FROM attempts a
@@ -540,6 +564,7 @@ impl Store {
             let idempotency_key: String = row.get("idempotency_key");
             let conversation_id: String = row.get("conversation_id");
             let recipient_peer: String = row.get("recipient_id");
+            let stop_reason: String = row.get("stop_reason");
             // An echoed delivery replays the ORIGINAL local row (its
             // id equals the envelope origin); a hub-originated
             // delivery mirrors under the hub message id, recorded as
@@ -569,6 +594,7 @@ impl Store {
                 recipient_peer,
                 conversation_id,
                 state: row.get("state"),
+                stop_reason,
             });
         }
         Ok(reports)
@@ -898,4 +924,92 @@ pub struct AttemptOutcomeReport {
     /// The terminal attempt state: `completed`, `failed`, or
     /// `canceled`.
     pub state: String,
+    /// The dispatcher-recorded reason when the attempt went `unknown`;
+    /// empty for terminal states.
+    pub stop_reason: String,
+}
+
+#[cfg(test)]
+#[path = "team/outbound_tests.rs"]
+mod outbound_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::Store;
+    use sqlx::Row;
+
+    /// The per-tick poll queries must drive on indexes, never full
+    /// scans: a scan reintroduced here costs a whole-table read every
+    /// tick on every node. The pins assert the plan for the exact SQL
+    /// the legs run (literal probe values stand in for the bindings).
+    #[tokio::test]
+    async fn poll_tick_queries_use_indexes_not_scans() {
+        let store = Store::open_in_memory("perf-plan-tick").await.unwrap();
+
+        async fn plan(store: &Store, sql: &str) -> String {
+            // Test-only probe: the SQL is a literal constant per call
+            // site; AssertSqlSafe is the fork's explicit escape hatch.
+            sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
+                .fetch_all(store.pool())
+                .await
+                .unwrap()
+                .iter()
+                .map(|row| row.get::<String, _>(3))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+
+        let markers = plan(
+            &store,
+            "SELECT task_id, task_json FROM a2a_tasks WHERE terminal = 1",
+        )
+        .await;
+        assert!(
+            markers.contains("SEARCH a2a_tasks USING"),
+            "the outcome leg's marker fetch must drive on the terminal index: {markers}"
+        );
+
+        let outcomes = plan(
+            &store,
+            "SELECT a.id, a.state, i.message_id, i.recipient_id, m.conversation_id, m.idempotency_key
+             FROM attempts a
+             JOIN execution_intents i ON i.id = a.intent_id
+             JOIN messages m ON m.id = i.message_id
+             WHERE a.state IN ('completed', 'failed', 'canceled', 'unknown')
+               AND a.id NOT IN (SELECT attempt_id FROM hub_outcome_reports)
+             ORDER BY a.terminal_at ASC",
+        )
+        .await;
+        // EXPLAIN QUERY PLAN reports aliases, so assert on the alias.
+        assert!(
+            outcomes.contains("SEARCH a USING"),
+            "the outcome leg's attempt fetch must drive on the state index: {outcomes}"
+        );
+
+        let outbound = plan(
+            &store,
+            "SELECT m.id, m.conversation_id, m.sender_id, m.content, m.execution_requested
+             FROM messages m
+             JOIN peers p ON p.id = m.sender_id
+             WHERE p.host_id = 'node-test-1'
+               AND m.id NOT IN (SELECT message_id FROM hub_outbound)
+             ORDER BY m.created_at, m.rowid",
+        )
+        .await;
+        assert!(
+            outbound.contains("SEARCH m USING") && outbound.contains("SEARCH p USING"),
+            "the outbound message leg must drive on the host and sender indexes: {outbound}"
+        );
+
+        let recipients = plan(
+            &store,
+            "SELECT message_id, peer_id FROM message_recipients
+             WHERE message_id IN ('probe') ORDER BY rowid",
+        )
+        .await;
+        assert!(
+            recipients.contains("SEARCH message_recipients USING"),
+            "the outbound recipient leg must drive on the message index: {recipients}"
+        );
+    }
 }

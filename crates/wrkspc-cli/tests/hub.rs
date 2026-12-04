@@ -282,6 +282,7 @@ fn mtls_hub_requests_certs_and_route_gates_the_bare_client() {
         result.is_err(),
         "the deny-list must drop the listed identity: {result:?}"
     );
+    common::cleanup(&pki_dir);
 }
 
 /// The handshake-level deny gate must refuse a denied serial on EVERY
@@ -322,6 +323,7 @@ fn denied_serial_is_dropped_on_every_handshake() {
         );
     }
     drop(hub);
+    common::cleanup(&pki_dir);
 }
 
 /// Revocation bites an ESTABLISHED connection: the deny gate is
@@ -424,6 +426,7 @@ fn revocation_denies_the_next_request_on_a_pooled_connection() {
         403,
         "the pooled connection must be denied after the ban"
     );
+    common::cleanup(&pki_dir);
 }
 
 /// Sends a bare (cert-less) GET to the A2A subtree with a forged
@@ -471,4 +474,132 @@ fn forged_peer_stamp_is_cleared_for_certless_connections() {
         "a forged stamp must not pass the stamp gate"
     );
     drop(hub);
+    common::cleanup(&pki_dir);
+}
+
+/// A trailing slash on --card-url must not double the separator in the
+/// advertised interface URLs, and a blank card URL falls back to the
+/// bound address instead of advertising relative paths.
+#[test]
+fn card_url_is_sanitized_on_the_served_card() {
+    let pki_dir = scratch_dir("pki-card-url");
+    let (ca, cert, key, client, _serial) = write_pki(&pki_dir);
+    let ca_s = ca.to_str().unwrap().to_string();
+    let cert_s = cert.to_str().unwrap().to_string();
+    let key_s = key.to_str().unwrap().to_string();
+
+    let dir = scratch_dir("card-url");
+    let hub = spawn_hub(
+        &[
+            "--tls-cert",
+            &cert_s,
+            "--tls-key",
+            &key_s,
+            "--tls-ca",
+            &ca_s,
+            "--card-url",
+            "https://hub.test:8443/",
+        ],
+        &dir,
+        "hub.db",
+    );
+    let body = tls_card_body(&hub.addr, &ca, &client).expect("card body");
+    assert!(
+        body.contains("https://hub.test:8443/jsonrpc"),
+        "the sanitized interface url must be advertised: {body}"
+    );
+    assert!(
+        !body.contains("//jsonrpc"),
+        "a doubled separator must never be advertised: {body}"
+    );
+    drop(hub);
+    common::cleanup(&pki_dir);
+}
+
+/// A misconfigured start (a revoke list without TLS) must fail before
+/// the startup repair mutates the store: a failed start never writes.
+#[test]
+fn revoke_list_without_tls_fails_before_repairing_the_store() {
+    let dir = scratch_dir("revoke-repair");
+    let db = dir.join("hub.db");
+    // Seed the state the startup repair exists to finish: a message
+    // whose remote recipient has no delivery-task row yet (a crash
+    // between acceptance and fan-out).
+    let message_id = {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let store = wrkspc_core::Store::open(&db, "revoke-repair-seed")
+                .await
+                .unwrap();
+            store
+                .ensure_peer("operator", "operator", "human")
+                .await
+                .unwrap();
+            store
+                .ensure_peer_on_host("remote-peer", "remote-peer", "harness", "far-host")
+                .await
+                .unwrap();
+            let room = store
+                .create_conversation(&["operator", "remote-peer"])
+                .await
+                .unwrap();
+            let outcome = store
+                .accept_message(
+                    &room,
+                    "operator",
+                    "revoke-repair-seed-key",
+                    "seed",
+                    true,
+                    &[wrkspc_core::RecipientRequest {
+                        peer_id: "remote-peer".to_string(),
+                        execution_requested: true,
+                    }],
+                )
+                .await
+                .unwrap();
+            store.release_lock().await.unwrap();
+            match outcome {
+                wrkspc_core::AcceptOutcome::Accepted { message_id } => message_id,
+                wrkspc_core::AcceptOutcome::Replay { .. } => {
+                    unreachable!("a fresh idempotency key never replays")
+                }
+            }
+        })
+    };
+    let revoke = dir.join("revoke.txt");
+    std::fs::write(&revoke, "00a1b2\n").unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_wrkspc"));
+    cmd.env("WRKSPC_UI_TOKEN", "wrkspc-test-token");
+    let out = cmd
+        .args([
+            "hub",
+            "run",
+            "--db",
+            db.to_str().unwrap(),
+            "--revoke-list",
+            revoke.to_str().unwrap(),
+            "--a2a",
+            "127.0.0.1:0",
+        ])
+        .current_dir(&dir)
+        .output()
+        .expect("hub run");
+    assert!(!out.status.success(), "a revoke list without TLS must fail");
+    // The failed start must not have completed the fan-out: no
+    // delivery-task row may exist for the seeded remote recipient.
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let row_exists = runtime.block_on(async {
+        let store = wrkspc_core::Store::open(&db, "revoke-repair-check")
+            .await
+            .unwrap();
+        let task_id = wrkspc_core::tasks::delivery_task_id(&message_id, "remote-peer");
+        store.task_get(&task_id).await.unwrap().is_some()
+    });
+    assert!(!row_exists, "a failed start must not repair the store");
 }

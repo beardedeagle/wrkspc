@@ -82,6 +82,22 @@ impl BindingsFile {
                 )
                 .into());
             }
+            if binding.cwd.as_os_str().is_empty() {
+                return Err(
+                    format!("binding for peer `{}` has an empty cwd", binding.peer_id).into(),
+                );
+            }
+            if binding
+                .model
+                .as_deref()
+                .is_some_and(|model| model.trim().is_empty())
+            {
+                return Err(format!(
+                    "binding for peer `{}` has a blank model pin",
+                    binding.peer_id
+                )
+                .into());
+            }
             if !seen.insert(binding.peer_id.to_lowercase()) {
                 return Err(format!("duplicate binding peer_id `{}`", binding.peer_id).into());
             }
@@ -169,6 +185,49 @@ model = "gemini-3.6-flash-medium"
             Some("gemini-3.6-flash-medium")
         );
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// An empty cwd or a blank model pin is refused at load: both would
+    /// fail confusingly later, at session spawn or at the config call.
+    #[test]
+    fn blank_cwd_and_model_pin_are_refused() {
+        let dir = std::env::temp_dir();
+        let empty_cwd = dir.join(format!("wrkspc-bindings-cwd-{}.toml", std::process::id()));
+        std::fs::write(
+            &empty_cwd,
+            r#"
+[[binding]]
+peer_id = "codex"
+harness = "codex-acp"
+cwd = ""
+command = "codex-acp"
+"#,
+        )
+        .expect("write");
+        assert!(
+            BindingsFile::load(&empty_cwd).is_err(),
+            "empty cwd must fail"
+        );
+        let _ = std::fs::remove_file(&empty_cwd);
+
+        let blank_model = dir.join(format!("wrkspc-bindings-model-{}.toml", std::process::id()));
+        std::fs::write(
+            &blank_model,
+            r#"
+[[binding]]
+peer_id = "codex"
+harness = "codex-acp"
+cwd = "/tmp/project"
+command = "codex-acp"
+model = "   "
+"#,
+        )
+        .expect("write");
+        assert!(
+            BindingsFile::load(&blank_model).is_err(),
+            "a blank model pin must fail"
+        );
+        let _ = std::fs::remove_file(&blank_model);
     }
 
     #[test]

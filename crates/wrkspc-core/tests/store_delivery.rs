@@ -1008,6 +1008,14 @@ async fn hub_pending_outcomes_joins_the_mirrored_hub_task_mapping() {
         .expect("the echoed delivery reports");
     assert_eq!(agy_report.task_id, echo_hub_task);
     assert_eq!(agy_report.state, "unknown", "unknown outcomes report too");
+    assert_eq!(
+        agy_report.stop_reason, "crash",
+        "the dispatcher-recorded reason rides the report"
+    );
+    assert_eq!(
+        codex_report.stop_reason, "",
+        "terminal states carry no stop reason"
+    );
 
     // Ledgering removes them; re-running lists nothing.
     store
@@ -2178,5 +2186,61 @@ async fn unknown_attempt_cannot_transition_to_terminal() {
     assert!(
         matches!(err, wrkspc_core::StoreError::TerminalState { .. }),
         "an unknown attempt must not close through the terminal path: {err:?}"
+    );
+}
+
+/// The folded outbound query returns every pending message ONCE with
+/// its committed recipients in rowid order, including a message whose
+/// recipient list is empty (a post that addressed nobody).
+#[tokio::test]
+async fn pending_outbound_orders_recipients_by_insert() {
+    let store = Store::open_in_memory("perf-outbound-fold").await.unwrap();
+    store
+        .ensure_peer_on_host("codex", "codex", "harness", "node-test-1")
+        .await
+        .unwrap();
+    store
+        .ensure_peer_on_host("agy", "agy", "harness", "node-test-1")
+        .await
+        .unwrap();
+    store
+        .ensure_peer_on_host("kimi", "kimi", "harness", "node-test-1")
+        .await
+        .unwrap();
+    store
+        .ensure_peer_on_host("operator", "operator", "human", "hub-real-host")
+        .await
+        .unwrap();
+    let conversation = store
+        .create_conversation(&["operator", "codex", "agy", "kimi"])
+        .await
+        .unwrap();
+    for (key, recipients) in [("key-out-1", vec!["agy", "kimi"]), ("key-out-2", vec![])] {
+        let recipients: Vec<wrkspc_core::RecipientRequest> = recipients
+            .into_iter()
+            .map(|peer_id| wrkspc_core::RecipientRequest {
+                peer_id: peer_id.to_string(),
+                execution_requested: true,
+            })
+            .collect();
+        let wrkspc_core::AcceptOutcome::Accepted { .. } = store
+            .accept_message(&conversation, "codex", key, "hello", false, &recipients)
+            .await
+            .unwrap()
+        else {
+            panic!("fresh accept");
+        };
+    }
+
+    let pending = store.hub_pending_outbound("node-test-1").await.unwrap();
+    assert_eq!(pending.len(), 2, "both messages are pending: {pending:?}");
+    assert_eq!(
+        pending[0].recipients,
+        vec!["agy".to_string(), "kimi".to_string()],
+        "recipients keep the committed rowid order"
+    );
+    assert!(
+        pending[1].recipients.is_empty(),
+        "an unaddressed post ships with no recipients"
     );
 }

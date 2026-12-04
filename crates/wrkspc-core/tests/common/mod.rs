@@ -42,6 +42,16 @@ pub fn temp_db_path() -> PathBuf {
     std::env::temp_dir().join(format!("wrkspc-test-{}-{nanos}.db", Uuid::new_v4()))
 }
 
+/// Removes a file-backed test database and its WAL, shared-memory, and
+/// dispatcher-lock sidecars. Best effort: a cleanup failure must never
+/// mask a test's own result.
+pub fn cleanup_temp_db(path: &std::path::Path) {
+    for suffix in ["", "-wal", "-shm", ".lock"] {
+        let candidate = std::path::PathBuf::from(format!("{}{suffix}", path.display()));
+        let _ = std::fs::remove_file(candidate);
+    }
+}
+
 /// Opens a read-only connection to a file-backed database (WAL allows
 /// concurrent readers while the store holds the dispatcher lock).
 pub async fn pool_for(path: &std::path::Path) -> sqlx::SqlitePool {

@@ -87,6 +87,21 @@ pub(crate) fn parse_send(parsed: &serde_json::Value) -> Result<Option<ParsedSend
         .and_then(|metadata| metadata.get("executionRequested"))
         .and_then(|value| value.as_bool())
         .unwrap_or(false);
+    // Blank identifiers would collide on the shared idempotency keys
+    // and blank content would commit an empty turn: all are refused
+    // loudly instead of minting junk rows.
+    if message.message_id.trim().is_empty() {
+        return Err("messageId must not be blank".to_string());
+    }
+    if conversation_id.trim().is_empty() {
+        return Err("contextId must not be blank".to_string());
+    }
+    if sender_peer.trim().is_empty() {
+        return Err("sender peerId must not be blank".to_string());
+    }
+    if content.trim().is_empty() {
+        return Err("message content must not be blank".to_string());
+    }
     // A recipient field, when present and non-null, MUST be an array
     // of strings: malformed explicit recipients are rejected loudly
     // instead of silently discarded. Silently dropping a malformed
@@ -273,6 +288,34 @@ mod tests {
         });
         let parsed = parse_send(&absent).unwrap().unwrap();
         assert_eq!(parsed.recipients, None);
+    }
+
+    /// Blank identifiers and blank content are refused: they would
+    /// collide on the shared idempotency keys or commit empty turns.
+    #[test]
+    fn blank_identifiers_and_content_are_refused() {
+        let mut blank_message_id = send_with_parts(serde_json::json!([{"text": "hello"}]));
+        blank_message_id["params"]["message"]["messageId"] = serde_json::json!("   ");
+        assert!(
+            parse_send(&blank_message_id).is_err(),
+            "a blank message id must be refused"
+        );
+        let mut blank_context = send_with_parts(serde_json::json!([{"text": "hello"}]));
+        blank_context["params"]["message"]["contextId"] = serde_json::json!("");
+        assert!(
+            parse_send(&blank_context).is_err(),
+            "a blank context id must be refused"
+        );
+        let mut blank_sender = send_with_parts(serde_json::json!([{"text": "hello"}]));
+        blank_sender["params"]["message"]["metadata"]["peerId"] = serde_json::json!("");
+        assert!(
+            parse_send(&blank_sender).is_err(),
+            "a blank sender must be refused"
+        );
+        assert!(
+            parse_send(&send_with_parts(serde_json::json!([{"text": "   "}]))).is_err(),
+            "blank content must be refused"
+        );
     }
 
     /// A client-supplied continuation reference (`taskId`) is retained

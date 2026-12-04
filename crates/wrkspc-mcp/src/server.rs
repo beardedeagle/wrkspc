@@ -340,6 +340,11 @@ impl McpServer {
                     .to_string(),
             );
         }
+        if params.content.trim().is_empty() {
+            return Err(
+                "content must not be blank: an empty post commits an empty turn".to_string(),
+            );
+        }
         // Deliveries are opt-in. A harness post names its recipients
         // explicitly; a post that names nobody is visible in the room and
         // wakes no one. Fan-out by default turns four agents in one room
