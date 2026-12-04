@@ -117,7 +117,7 @@ jobs:
       # v2 — the release's integrity signature: Sigstore attestations
       # over each tarball's digest, issued to this workflow's OIDC
       # identity. No long-lived signing key exists anywhere.
-      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: |
             dist/wrkspc-*.tar.gz
@@ -159,7 +159,7 @@ jobs:
       # verify; attest it so `gh attestation verify dist/SHA256SUMS`
       # holds for published releases. The per-target fragments are
       # attested on the package legs over the same OIDC identity.
-      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: dist/SHA256SUMS
       # Crate-level SBOMs for the release, generated from Cargo.lock by
@@ -168,7 +168,7 @@ jobs:
       # attested here over the same keyless identity as the tarballs.
       - name: crate-level SBOMs
         run: just sbom && cp output/sbom/wrkspc-cargo.cyclonedx.json output/sbom/wrkspc-cargo.spdx.json dist/
-      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: |
             dist/wrkspc-cargo.cyclonedx.json
