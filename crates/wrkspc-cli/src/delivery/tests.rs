@@ -581,3 +581,45 @@ async fn terminal_report_mirrors_the_outcome_onto_the_accepted_task() {
     let accepted_row = store.task_get(origin_task_id).await.unwrap().unwrap();
     assert_eq!(accepted_row.state, "completed", "first outcome stands");
 }
+
+/// A blank instance id is refused at the boundary: claim exclusivity
+/// is per-instance, so an empty instance would collapse distinct
+/// processes into one claimant.
+#[tokio::test]
+async fn blank_instance_claim_is_refused() {
+    let store = Store::open_in_memory("blank-instance-test").await.unwrap();
+    let (task_id, _conversation) = seeded_delivery(&store).await;
+    let router = router_under_test(store).await;
+    let status = post_delivery(
+        router,
+        "/delivery-claim",
+        Some("node-test-1"),
+        &task_id,
+        "   ",
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::BAD_REQUEST);
+}
+
+/// A blank attempt id is refused at the boundary: a blank attempt key
+/// would poison every later report that shares it.
+#[tokio::test]
+async fn blank_attempt_report_is_refused() {
+    let store = Store::open_in_memory("blank-attempt-test").await.unwrap();
+    let (task_id, _conversation) = seeded_delivery(&store).await;
+    let router = router_under_test(store).await;
+    let status = post_json(
+        router,
+        "/delivery-report",
+        Some("node-test-1"),
+        serde_json::json!({
+            "taskId": task_id,
+            "instanceId": "i-1",
+            "attemptId": "",
+            "state": "completed",
+            "recordedAt": "2026-11-08T00:00:00Z",
+        }),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::BAD_REQUEST);
+}

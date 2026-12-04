@@ -21,6 +21,13 @@ pub(crate) async fn delivery_claim(
         Ok(host) => host,
         Err((code, message)) => return (code, message).into_response(),
     };
+    if body.instance_id.trim().is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            "instanceId must not be blank: claim exclusivity is per-instance",
+        )
+            .into_response();
+    }
     let task = match delivery_task(&state.store, &body.task_id).await {
         Ok(task) => task,
         Err((code, message)) => return (code, message).into_response(),
@@ -329,6 +336,13 @@ pub(crate) async fn delivery_report(
         Ok(host) => host,
         Err((code, message)) => return (code, message).into_response(),
     };
+    if body.attempt_id.trim().is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            "attemptId must not be blank: a blank attempt key would poison later reports",
+        )
+            .into_response();
+    }
     let task = match delivery_task(&state.store, &body.task_id).await {
         Ok(task) => task,
         Err((code, message)) => return (code, message).into_response(),
@@ -448,7 +462,16 @@ pub(crate) async fn delivery_report(
     // the delivery report itself.
     if let Some(origin_task_id) = envelope.origin_message_id.as_deref()
         && origin_task_id != body.task_id
-        && let Some(row) = state.store.task_get(origin_task_id).await.ok().flatten()
+        && let Some(row) = match state.store.task_get(origin_task_id).await {
+            Ok(row) => row,
+            Err(error) => {
+                // A store error is not "no origin row": it is loud,
+                // a swallowed read would silently skip the
+                // accepted-task mirror.
+                tracing::warn!(%error, origin_task_id, "origin task read failed; outcome not mirrored");
+                None
+            }
+        }
     {
         let mut accepted: serde_json::Value = match serde_json::from_str(&row.task_json) {
             Ok(value) => value,
