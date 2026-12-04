@@ -54,6 +54,11 @@ enum Command {
     Shutdown,
 }
 
+/// The admission bound shared by the serialized unit queue and the
+/// pre-handshake command queue: beyond it a request is rejected as
+/// definitely unsent instead of growing memory without limit.
+const ADMISSION_BOUND: usize = 64;
+
 /// Owns the adapter connection task; cheap to clone, safe to share.
 #[derive(Debug)]
 pub struct SessionHandle {
@@ -384,7 +389,17 @@ async fn run_session_loop(
                 }
                 command = cmd_rx.recv() => match command {
                     Some(Command::Shutdown) | None => return Ok(()),
-                    Some(command) => pre_handshake.push(command),
+                    Some(command) => {
+                        if pre_handshake.len() >= ADMISSION_BOUND {
+                            // The pre-handshake queue shares the serialized
+                            // queue's admission bound: a stalled handshake
+                            // must not accumulate an unbounded Vec while
+                            // submit_unit is rejecting at 64.
+                            reject_queued_command(command);
+                        } else {
+                            pre_handshake.push(command);
+                        }
+                    }
                 },
             }
         }
@@ -546,6 +561,25 @@ fn unit_abandoned(unit: &Unit) -> bool {
     }
 }
 
+/// Rejects a command that overflowed the pre-handshake bound as
+/// definitely unsent. A cancel carries no reply channel, and nothing
+/// can be in flight before the handshake completes, so dropping it is
+/// equivalent.
+fn reject_queued_command(command: Command) {
+    match command {
+        Command::Prompt { respond, .. } => {
+            let _ = respond.send(Err(AcpError::QueueFull));
+        }
+        Command::NewSession { respond, .. } => {
+            let _ = respond.send(Err(AcpError::QueueFull));
+        }
+        Command::SetConfigOption { respond, .. } => {
+            let _ = respond.send(Err(AcpError::QueueFull));
+        }
+        Command::Cancel { .. } | Command::Shutdown => {}
+    }
+}
+
 /// Routes one unit into the serialization slot: starts it immediately
 /// when the slot is free, queues it (bounded), or rejects it as
 /// definitely unsent when the queue is full.
@@ -556,9 +590,8 @@ fn submit_unit(
     in_flight: &mut bool,
     unit: Unit,
 ) {
-    const MAX_PENDING: usize = 64;
     if *in_flight {
-        if pending.len() >= MAX_PENDING {
+        if pending.len() >= ADMISSION_BOUND {
             match unit {
                 Unit::Prompt { respond, .. } => {
                     let _ = respond.send(Err(AcpError::QueueFull));

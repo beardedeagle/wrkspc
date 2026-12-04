@@ -240,7 +240,12 @@ impl Inner {
             .or_default()
             .clone();
         let _guard = spawn_lock.lock().await;
-        if let Some(session) = self.sessions.lock().await.get(peer_id).cloned() {
+        // The cached clone is taken before the branch so the sessions
+        // mutex guard drops at this statement — the closed-arm below
+        // re-locks the same mutex for the eviction and would deadlock
+        // on the guard kept alive by an `if let` temporary.
+        let cached = self.sessions.lock().await.get(peer_id).cloned();
+        if let Some(session) = cached {
             if session.is_closed() {
                 // The cached session died while this caller waited on
                 // the spawn lock: evict it and spawn fresh — promoting

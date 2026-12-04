@@ -603,3 +603,25 @@ async fn shutdown_serviced_while_initialize_is_pending() {
         "shutdown must complete while the handshake is pending: {result:?}"
     );
 }
+
+/// The pre-handshake queue shares the serialized queue's admission
+/// bound: while initialize is stalled, the 65th prompt is rejected as
+/// definitely unsent instead of growing the queue without limit.
+#[tokio::test]
+async fn stalled_handshake_rejects_prompts_past_the_admission_bound() {
+    let (handle, _events) = SessionHandle::spawn(StdioTransport::new("sleep 60"));
+    let block = || vec![ContentBlock::Text(TextContent::new("queued".to_string()))];
+    for _ in 0..64 {
+        // Each queued prompt waits on the handshake that never
+        // completes; the short timeout just moves the test along.
+        let result =
+            tokio::time::timeout(Duration::from_millis(25), handle.prompt("s1", block())).await;
+        assert!(result.is_err(), "queued prompts stay pending");
+    }
+    let overflow = handle.prompt("s1", block()).await;
+    assert!(
+        matches!(overflow, Err(AcpError::QueueFull)),
+        "the 65th prompt must be rejected, got {overflow:?}"
+    );
+    handle.shutdown().await.expect("shutdown");
+}

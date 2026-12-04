@@ -103,10 +103,11 @@ osv: _osv-scanner
 # Exercise the OSV gate's scanner failures and exception policy without
 # network access. The suite's assertions run under jq, so the tool is
 # provisioned explicitly instead of depending on an ambient copy; the
-# pinned .tools copy is placed first on PATH so the suite never runs
-# against a different preinstalled version.
+# pinned .tools copy is placed first on PATH (absolute: the suite cds
+# into its fixture, where a relative path would miss) so the gate never
+# runs against a different preinstalled version.
 test-osv: _jq
-    PATH=".tools:$PATH" sh .github/scripts/audit-test.sh
+    PATH="$(pwd)/.tools:$PATH" sh .github/scripts/audit-test.sh
 
 # A pinned jq for the OSV policy suite. Installed into .tools like the
 # other house tools so the gate never trusts a preinstalled version:
@@ -116,13 +117,16 @@ _jq:
     #!/usr/bin/env bash
     set -euo pipefail
     os=$(uname -s | tr '[:upper:]' '[:lower:]')
-    case "$os" in
-        darwin) archive="jq-1.7.1/jq-macos-arm64"
+    arch=$(uname -m)
+    case "$os/$arch" in
+        darwin/arm64) archive="jq-1.7.1/jq-macos-arm64"
                 expected="0bbe619e663e0de2c550be2fe0d240d076799d6f8a652b70fa04aea8a8362e8a" ;;
-        linux) archive="jq-1.7.1/jq-linux64"
-               expected="5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5" ;;
+        darwin/x86_64) archive="jq-1.7.1/jq-macos-amd64"
+                expected="4155822bbf5ea90f5c79cf254665975eb4274d426d0709770c21774de5407443" ;;
+        linux/x86_64) archive="jq-1.7.1/jq-linux64"
+                expected="5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5" ;;
         *)
-            echo "test-osv: no pinned jq for $os — install jq and retry" >&2
+            echo "test-osv: no pinned jq for $os/$arch — install jq and retry" >&2
             exit 1
             ;;
     esac
