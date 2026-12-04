@@ -117,7 +117,7 @@ _jq:
     set -euo pipefail
     os=$(uname -s | tr '[:upper:]' '[:lower:]')
     case "$os" in
-        darwin) archive="jq-1.7.1/jq-osx-arm64"
+        darwin) archive="jq-1.7.1/jq-macos-arm64"
                 expected="0bbe619e663e0de2c550be2fe0d240d076799d6f8a652b70fa04aea8a8362e8a" ;;
         linux) archive="jq-1.7.1/jq-linux64"
                expected="5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5" ;;
