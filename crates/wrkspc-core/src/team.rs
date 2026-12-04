@@ -51,41 +51,53 @@ impl Store {
     ///
     /// Returns [`StoreError::Db`] on failure.
     pub async fn hub_pending_outbound(&self, host_id: &str) -> Result<Vec<OutboundMessage>> {
+        // One round trip instead of one recipient query per message:
+        // the recipient rows ride the same join, ordered so the fold
+        // below reproduces the per-message rowid order the ledger
+        // committed. A message with no committed recipient rows (a
+        // post that addressed nobody) still ships, with an empty
+        // recipient list, through the LEFT JOIN.
         let rows = sqlx::query(
-            "SELECT m.id, m.conversation_id, m.sender_id, m.content, m.execution_requested
+            "SELECT m.id, m.conversation_id, m.sender_id, m.content,
+                    m.execution_requested, r.peer_id
              FROM messages m
              JOIN peers p ON p.id = m.sender_id
+             LEFT JOIN message_recipients r ON r.message_id = m.id
              WHERE p.host_id = ?
                AND m.id NOT IN (SELECT message_id FROM hub_outbound)
-             ORDER BY m.created_at",
+             ORDER BY m.created_at, r.rowid",
         )
         .bind(host_id)
         .fetch_all(self.pool())
         .await?;
-        let mut messages = Vec::with_capacity(rows.len());
+        let mut messages: Vec<OutboundMessage> = Vec::new();
+        let mut current: Option<OutboundMessage> = None;
         for row in rows {
             let message_id: String = row.get("id");
-            // The committed recipient list is the routing the hub must
-            // preserve: it was resolved once at local acceptance
-            // (explicit recipients, then @mentions; a post that named
-            // nobody committed no rows and wakes nobody at the hub).
-            let recipient_rows = sqlx::query(
-                "SELECT peer_id FROM message_recipients WHERE message_id = ? ORDER BY rowid",
-            )
-            .bind(&message_id)
-            .fetch_all(self.pool())
-            .await?;
-            messages.push(OutboundMessage {
-                message_id,
-                conversation_id: row.get("conversation_id"),
-                sender_peer: row.get("sender_id"),
-                content: row.get("content"),
-                execution_requested: row.get("execution_requested"),
-                recipients: recipient_rows
-                    .into_iter()
-                    .map(|r| r.get("peer_id"))
-                    .collect(),
-            });
+            if current
+                .as_ref()
+                .is_none_or(|message| message.message_id != message_id)
+            {
+                if let Some(done) = current.take() {
+                    messages.push(done);
+                }
+                current = Some(OutboundMessage {
+                    message_id,
+                    conversation_id: row.get("conversation_id"),
+                    sender_peer: row.get("sender_id"),
+                    content: row.get("content"),
+                    execution_requested: row.get("execution_requested"),
+                    recipients: Vec::new(),
+                });
+            }
+            if let Some(peer) = row.get::<Option<String>, _>("peer_id")
+                && let Some(view) = current.as_mut()
+            {
+                view.recipients.push(peer);
+            }
+        }
+        if let Some(done) = current.take() {
+            messages.push(done);
         }
         Ok(messages)
     }
@@ -903,4 +915,74 @@ pub struct AttemptOutcomeReport {
     /// The dispatcher-recorded reason when the attempt went `unknown`;
     /// empty for terminal states.
     pub stop_reason: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Store;
+    use sqlx::Row;
+
+    /// The per-tick poll queries must drive on indexes, never full
+    /// scans: a scan reintroduced here costs a whole-table read every
+    /// tick on every node. The pins assert the plan for the exact SQL
+    /// the legs run (literal probe values stand in for the bindings).
+    #[tokio::test]
+    async fn poll_tick_queries_use_indexes_not_scans() {
+        let store = Store::open_in_memory("perf-plan-tick").await.unwrap();
+
+        async fn plan(store: &Store, sql: &str) -> String {
+            // Test-only probe: the SQL is a literal constant per call
+            // site; AssertSqlSafe is the fork's explicit escape hatch.
+            sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
+                .fetch_all(store.pool())
+                .await
+                .unwrap()
+                .iter()
+                .map(|row| row.get::<String, _>(3))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+
+        let markers = plan(
+            &store,
+            "SELECT task_id, task_json FROM a2a_tasks WHERE terminal = 1",
+        )
+        .await;
+        assert!(
+            !markers.contains("SCAN a2a_tasks"),
+            "the outcome leg's marker fetch must not scan: {markers}"
+        );
+
+        let outcomes = plan(
+            &store,
+            "SELECT a.id, a.state, i.message_id, i.recipient_id, m.conversation_id, m.idempotency_key
+             FROM attempts a
+             JOIN execution_intents i ON i.id = a.intent_id
+             JOIN messages m ON m.id = i.message_id
+             WHERE a.state IN ('completed', 'failed', 'canceled', 'unknown')
+               AND a.id NOT IN (SELECT attempt_id FROM hub_outcome_reports)
+             ORDER BY a.terminal_at ASC",
+        )
+        .await;
+        assert!(
+            !outcomes.contains("SCAN attempts"),
+            "the outcome leg's attempt fetch must not scan: {outcomes}"
+        );
+
+        let outbound = plan(
+            &store,
+            "SELECT m.id, m.conversation_id, m.sender_id, m.content, m.execution_requested, r.peer_id
+             FROM messages m
+             JOIN peers p ON p.id = m.sender_id
+             LEFT JOIN message_recipients r ON r.message_id = m.id
+             WHERE p.host_id = 'node-test-1'
+               AND m.id NOT IN (SELECT message_id FROM hub_outbound)
+             ORDER BY m.created_at, r.rowid",
+        )
+        .await;
+        assert!(
+            !outbound.contains("SCAN messages"),
+            "the outbound leg must drive on the sender index: {outbound}"
+        );
+    }
 }
