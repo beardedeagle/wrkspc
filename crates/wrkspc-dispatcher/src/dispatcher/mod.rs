@@ -325,7 +325,12 @@ impl Dispatcher {
             self.store
                 .mark_unknown(&open.attempt_id, "dispatcher restart during attempt")
                 .await?;
-            self.store
+            // The visible feed event is best-effort: a failure here
+            // must not abort the sweep — the remaining open attempts
+            // still need their unknown transition, and dispatch must
+            // not resume while any open attempt is unreconciled.
+            if let Err(error) = self
+                .store
                 .append_event(
                     &open.conversation_id,
                     "dispatch.unknown",
@@ -334,7 +339,14 @@ impl Dispatcher {
                         "reason": "dispatcher restart during attempt",
                     }),
                 )
-                .await?;
+                .await
+            {
+                tracing::warn!(
+                    %error,
+                    attempt_id = %open.attempt_id,
+                    "restart reconciliation event write failed",
+                );
+            }
             tracing::warn!(
                 attempt_id = %open.attempt_id,
                 intent_id = %open.intent_id,
@@ -577,42 +589,17 @@ async fn claim_and_drive(
         }
         Ok(None) => None,
         Err(_) => {
-            let reason = "session lookup timed out (adapter nonresponsive)";
-            // Fresh-only claim: a timed-out lookup must never mark an
-            // attempt unknown that ANOTHER drive claimed and is
-            // actively executing. With the per-intent reservation only
-            // one lookup runs at a time, but a stale sweep could still
-            // race a concurrent claim; None means someone else owns it
-            // and we leave it alone.
-            let claimed = match store
-                .claim_intent_if_unclaimed(&intent.message_id, &intent.recipient_id)
-                .await
-            {
-                Ok(claimed) => claimed,
-                Err(error) => {
-                    tracing::warn!(
-                        %error,
-                        message_id = %intent.message_id,
-                        recipient_id = %intent.recipient_id,
-                        "claim failed after lookup timeout",
-                    );
-                    return ok(format!("{}/{}", intent.message_id, intent.recipient_id));
-                }
-            };
-            let Some(attempt_id) = claimed else {
-                return ok(format!("{}/{}", intent.message_id, intent.recipient_id));
-            };
-            if let Err(error) = store.mark_unknown(&attempt_id, reason).await {
-                tracing::warn!(%error, %attempt_id, "unknown write after lookup timeout failed");
-            }
-            let _ = store
-                .append_event(
-                    &intent.conversation_id,
-                    "dispatch.unknown",
-                    &json!({ "attempt_id": attempt_id, "reason": reason }),
-                )
-                .await;
-            return ok(attempt_id);
+            // A timed-out lookup leaves the intent queued: no claim, no
+            // unknown marking. Claiming here would convert a transient
+            // adapter stall into an operator-blocked attempt — drive
+            // failures reconcile as unknown with no retry path — and
+            // the next sweep re-runs the lookup anyway.
+            tracing::warn!(
+                recipient_id = %intent.recipient_id,
+                message_id = %intent.message_id,
+                "session lookup timed out; the intent stays queued for the next sweep"
+            );
+            return ok(format!("{}/{}", intent.message_id, intent.recipient_id));
         }
     };
     let busy_peer = {
@@ -661,9 +648,14 @@ async fn claim_and_drive(
     {
         Ok(attempt_id) => attempt_id,
         Err(error) => {
-            // Release the busy slot; the intent was not claimed.
-            let mut state_guard = lock_state(&state);
-            state_guard.busy_peers.remove(&intent.recipient_id);
+            // Release the busy slot only when this task took it: the
+            // no-binding path never inserted one, and removing the
+            // recipient anyway could strip the slot a concurrent drive
+            // for the same peer holds.
+            if busy_peer.is_some() {
+                let mut state_guard = lock_state(&state);
+                state_guard.busy_peers.remove(&intent.recipient_id);
+            }
             match error {
                 StoreError::BlockedByFence { .. }
                 | StoreError::BlockedByUnknown { .. }
@@ -676,8 +668,12 @@ async fn claim_and_drive(
     {
         let mut state_guard = lock_state(&state);
         if !state_guard.active.insert(claim.clone()) {
-            // Already being driven: release the busy slot taken above.
-            state_guard.busy_peers.remove(&intent.recipient_id);
+            // Already being driven: release the busy slot taken above —
+            // only when this task took it (a no-binding lookup never
+            // inserted one).
+            if busy_peer.is_some() {
+                state_guard.busy_peers.remove(&intent.recipient_id);
+            }
             return ok(claim);
         }
     }
