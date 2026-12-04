@@ -522,7 +522,7 @@ impl Store {
             );
         }
         let rows = sqlx::query(
-            "SELECT a.id AS attempt_id, a.state,
+            "SELECT a.id AS attempt_id, a.state, a.stop_reason,
                     i.message_id, i.recipient_id,
                     m.conversation_id, m.idempotency_key
              FROM attempts a
@@ -540,6 +540,7 @@ impl Store {
             let idempotency_key: String = row.get("idempotency_key");
             let conversation_id: String = row.get("conversation_id");
             let recipient_peer: String = row.get("recipient_id");
+            let stop_reason: String = row.get("stop_reason");
             // An echoed delivery replays the ORIGINAL local row (its
             // id equals the envelope origin); a hub-originated
             // delivery mirrors under the hub message id, recorded as
@@ -569,6 +570,7 @@ impl Store {
                 recipient_peer,
                 conversation_id,
                 state: row.get("state"),
+                stop_reason,
             });
         }
         Ok(reports)
@@ -898,4 +900,7 @@ pub struct AttemptOutcomeReport {
     /// The terminal attempt state: `completed`, `failed`, or
     /// `canceled`.
     pub state: String,
+    /// The dispatcher-recorded reason when the attempt went `unknown`;
+    /// empty for terminal states.
+    pub stop_reason: String,
 }

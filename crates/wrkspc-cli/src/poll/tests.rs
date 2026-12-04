@@ -510,6 +510,147 @@ async fn outbound_messages_reach_the_hub_and_are_ledgered() {
     let _ = server.await;
 }
 
+/// Terminal rows are skipped before serialization: they cost no
+/// serialization work and never count toward the per-tick walk cap,
+/// while the pending rows around them survive.
+#[test]
+fn task_rows_from_page_skips_terminal_rows_before_serialization() {
+    fn hub_task(id: &str, state: a2a::TaskState) -> a2a::Task {
+        a2a::Task {
+            id: id.to_string(),
+            context_id: "node-test-1".to_string(),
+            status: a2a::TaskStatus {
+                state,
+                message: None,
+                timestamp: None,
+            },
+            artifacts: None,
+            history: None,
+            metadata: None,
+        }
+    }
+    let terminal = hub_task("task-terminal", a2a::TaskState::Completed);
+    let pending = hub_task("task-pending", a2a::TaskState::Submitted);
+
+    let rows = super::poll_loop::task_rows_from_page(&[terminal, pending]);
+
+    assert_eq!(rows.len(), 1, "terminal rows are not serialized");
+    assert_eq!(rows[0].task_id, "task-pending");
+    assert!(!rows[0].terminal, "surviving rows are never terminal");
+}
+
+/// A shutdown landing mid-tick stops the remaining legs: the leg
+/// after the one in flight must never start.
+#[tokio::test]
+async fn shutdown_landing_mid_tick_stops_the_remaining_legs() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    let roster_hit = Arc::new(AtomicBool::new(false));
+    let conversations_hit = Arc::new(AtomicBool::new(false));
+    let roster_release = Arc::new(tokio::sync::Notify::new());
+
+    let roster_hit_route = roster_hit.clone();
+    let roster_release_route = roster_release.clone();
+    let conversations_hit_route = conversations_hit.clone();
+    let router = axum::Router::new()
+        .route(
+            "/jsonrpc",
+            axum::routing::post(|body: axum::body::Bytes| async move {
+                let request: serde_json::Value =
+                    serde_json::from_slice(&body).expect("jsonrpc request parses");
+                axum::Json(serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": request["id"],
+                    "result": {
+                        "tasks": [],
+                        "nextPageToken": "",
+                        "pageSize": 0,
+                        "totalSize": 0,
+                    },
+                }))
+            }),
+        )
+        .route(
+            "/roster",
+            axum::routing::get(move || {
+                let roster_hit = roster_hit_route.clone();
+                let roster_release = roster_release_route.clone();
+                async move {
+                    roster_hit.store(true, Ordering::SeqCst);
+                    // Stall the leg so the shutdown can land mid-tick.
+                    roster_release.notified().await;
+                    axum::Json(serde_json::json!([]))
+                }
+            }),
+        )
+        .route(
+            "/conversations",
+            axum::routing::get(move || {
+                let conversations_hit = conversations_hit_route.clone();
+                async move {
+                    conversations_hit.store(true, Ordering::SeqCst);
+                    axum::Json(serde_json::json!([]))
+                }
+            }),
+        )
+        .route(
+            "/reconciliation-decisions",
+            axum::routing::get(|| async { axum::Json(serde_json::json!([])) }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, router)
+            .with_graceful_shutdown(async move {
+                let _ = rx.await;
+            })
+            .await
+            .unwrap();
+    });
+
+    let store = Store::open_in_memory("shutdown-mid-tick").await.unwrap();
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let poll = tokio::spawn(super::poll_loop::run_poll_loop(
+        super::poll_loop::PollLoopConfig {
+            client: reqwest::Client::new(),
+            hub_url: format!("http://{addr}"),
+            store,
+            host_id: "node-test-1".to_string(),
+            instance_id: "shutdown-instance".to_string(),
+            interval: Duration::from_millis(50),
+            presence: None,
+        },
+        shutdown_rx,
+    ));
+
+    // Wait until the roster leg is in flight (stalled), then signal
+    // the shutdown and release the leg.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !roster_hit.load(Ordering::SeqCst) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the poll loop never reached the roster leg"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let _ = shutdown_tx.send(true);
+    roster_release.notify_waiters();
+    tokio::time::timeout(Duration::from_secs(10), poll)
+        .await
+        .expect("the loop exits after shutdown")
+        .unwrap();
+
+    assert!(
+        !conversations_hit.load(Ordering::SeqCst),
+        "no leg may start after a shutdown lands mid-tick"
+    );
+
+    tx.send(()).ok();
+    let _ = server.await;
+}
+
 #[tokio::test]
 async fn failed_hub_send_leaves_the_message_pending() {
     let store = Store::open_in_memory("sync-fail").await.unwrap();

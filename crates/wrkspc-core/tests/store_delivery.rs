@@ -1008,6 +1008,14 @@ async fn hub_pending_outcomes_joins_the_mirrored_hub_task_mapping() {
         .expect("the echoed delivery reports");
     assert_eq!(agy_report.task_id, echo_hub_task);
     assert_eq!(agy_report.state, "unknown", "unknown outcomes report too");
+    assert_eq!(
+        agy_report.stop_reason, "crash",
+        "the dispatcher-recorded reason rides the report"
+    );
+    assert_eq!(
+        codex_report.stop_reason, "",
+        "terminal states carry no stop reason"
+    );
 
     // Ledgering removes them; re-running lists nothing.
     store
