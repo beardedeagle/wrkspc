@@ -42,12 +42,14 @@ with `lefthook install`.
 - `security.yml` runs `just deny-check`, `just audit`, and
   `just osv` daily and on demand.
 - `docs.yml` builds the book (`just docs`, which also embeds the
-  rustdoc API reference at `/rustdoc`) whenever `docs/**` or the
-  changelog changes.
+  rustdoc API reference at `/rustdoc`) on every push to `main` and
+  every pull request — it carries no path filter, so any change can
+  revalidate the book.
 - `codeql.yml` scans the Rust workspace with CodeQL on push, PR, and
   a weekly schedule.
 - `workflow-security.yml` audits the Actions definitions with pinned
-  zizmor whenever they change.
+  zizmor on every push to `main` and every pull request (no path
+  filter).
 - `release.yml` runs `just quality` as its gate, then packages the
   seven-leg release matrix (macOS arm64/x86_64, Linux x86_64
   glibc+musl and arm64, Windows x86_64/arm64 as `.zip`), emits

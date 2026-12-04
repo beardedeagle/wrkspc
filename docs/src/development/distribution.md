@@ -42,6 +42,28 @@ The release pipeline (`release.yml` plus the `release-tarball`,
 in place; `release-sign` remains an optional operator-side minisign
 path whose key never enters GitHub.
 
+## SBOM attestations
+
+The image publish leg generates and attaches four software bills of
+materials per release, all keyless-cosign-attested over the same OIDC
+identity as the image signature:
+
+- **Crate-level BOMs** — one CycloneDX 1.6 and one SPDX 2.3 document
+  generated from the workspace `Cargo.lock` with the pinned
+  `cargo-sbom`, attached to the multi-arch manifest-list digest under
+  the project predicate types
+  `https://wrkspc.dev/sbom/cargo-cyclonedx-1.6` and
+  `https://wrkspc.dev/sbom/cargo-spdx-2.3`.
+- **Image-level BOMs** — one CycloneDX and one SPDX document per
+  platform child (`linux/amd64`, `linux/arm64`), generated with the
+  pinned syft and attached to that child's digest under the standard
+  `cyclonedx` and `spdxjson` predicate types. The scans run per child
+  so a multi-arch index scan cannot silently drop a platform.
+
+Tool versions, checksums, and URLs live in
+`.github/scripts/sbom-tools.sh`, the single source both the local
+`just sbom` and the publish leg consume.
+
 ## macOS signing
 
 Artifacts carry keyless attestations (integrity and workflow-identity

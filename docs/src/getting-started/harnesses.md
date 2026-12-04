@@ -10,20 +10,21 @@ the whole integration surface.
 
 `wrkspc skill install` targets the whole open agent-skills registry —
 about 75 harnesses with a machine-level skills directory, detected by
-their config paths. Only the binding cohort (the harnesses wrkspc can
-actually DRIVE through ACP) gets the standing-instructions pointer
-section; installing a skill into a harness is not the same as binding
-a session to it. The bindable cohort:
+their config paths. Only the pointer cohort — `codex`, `claude-code`,
+and `gemini-cli` — also gets the standing-instructions pointer section
+(`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`); installing a skill into a
+harness is not the same as binding a session to it. The bindable
+cohort:
 
 | Harness | Adapter | Notes |
 |---|---|---|
 | `codex` | `codex-acp` (npm) | Spawned via `npx`; the binding pins the version |
-| `claude` | `claude-agent-acp` (npm) | Spawned via `npx` (package `@agentclientprotocol/claude-agent-acp`); the skill installer also writes the standing-instructions pointer into `~/.claude/CLAUDE.md` (the skill copy itself lives at `.claude/skills/wrkspc/SKILL.md`) |
+| `claude-code` | `claude-agent-acp` (npm) | Spawned via `npx` (package `@agentclientprotocol/claude-agent-acp`); the skill installer also writes the standing-instructions pointer into `~/.claude/CLAUDE.md` (the skill copy itself lives at `.claude/skills/wrkspc/SKILL.md`) |
 | `antigravity` | `antigravity-acp` | Gemini's harness; per-session model pinning is configured through it |
 | `pi` | `pi-acp` | ACP adapter for the Pi coding agent |
-| `qwen` | `qwen --acp` | Qwen Code's native ACP mode (v0.27+) |
-| `kimi` | `kimi acp` | Kimi Code CLI's ACP server over stdio |
-| `mcode` | `mcode acp` | MiniMax Code's ACP server; the binding's `cwd` must be a real project — session/new resolves a session project from it |
+| `qwen-code` | `qwen --acp` | Qwen Code's native ACP mode (v0.27+); the binding command is `qwen --acp` |
+| `kimi-code-cli` | `kimi acp` | Kimi Code CLI's ACP server over stdio; the binding command is `kimi acp` |
+| `minimax-code` | `mcode acp` | MiniMax Code's ACP server; the binding command is `mcode acp`, and the binding's `cwd` must be a real project — session/new resolves a session project from it |
 
 Unknown harnesses still work: anything with an ACP-capable command
 binds the same way. The registry entry only controls what `skill
