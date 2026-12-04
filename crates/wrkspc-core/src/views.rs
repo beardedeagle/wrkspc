@@ -406,7 +406,7 @@ mod tests {
         .collect();
         let plan = plan.join("\n");
         assert!(
-            !plan.contains("SCAN conversations"),
+            plan.contains("SEARCH c USING"),
             "the single-get must drive on the primary key: {plan}"
         );
     }

@@ -45,59 +45,71 @@ impl Store {
     ///
     /// # Returns
     ///
-    /// The pending messages in commit order (oldest first).
+    /// The pending messages in creation order (oldest first), with insert
+    /// order breaking timestamp ties.
     ///
     /// # Errors
     ///
     /// Returns [`StoreError::Db`] on failure.
     pub async fn hub_pending_outbound(&self, host_id: &str) -> Result<Vec<OutboundMessage>> {
-        // One round trip instead of one recipient query per message:
-        // the recipient rows ride the same join, ordered so the fold
-        // below reproduces the per-message rowid order the ledger
-        // committed. A message with no committed recipient rows (a
-        // post that addressed nobody) still ships, with an empty
-        // recipient list, through the LEFT JOIN.
+        // Two bulk queries instead of one join: a recipient join repeats
+        // the full message body once per recipient, and fetch_all holds
+        // every decoded copy until the fold. Fetch the messages in
+        // creation order with insert order breaking timestamp ties, then
+        // one indexed recipient query keyed on the pending ids. A message
+        // with no committed recipient rows (a post that addressed
+        // nobody) still ships with an empty recipient list.
         let rows = sqlx::query(
             "SELECT m.id, m.conversation_id, m.sender_id, m.content,
-                    m.execution_requested, r.peer_id
+                    m.execution_requested
              FROM messages m
              JOIN peers p ON p.id = m.sender_id
-             LEFT JOIN message_recipients r ON r.message_id = m.id
              WHERE p.host_id = ?
                AND m.id NOT IN (SELECT message_id FROM hub_outbound)
-             ORDER BY m.created_at, r.rowid",
+             ORDER BY m.created_at, m.rowid",
         )
         .bind(host_id)
         .fetch_all(self.pool())
         .await?;
-        let mut messages: Vec<OutboundMessage> = Vec::new();
-        let mut current: Option<OutboundMessage> = None;
+        let mut messages: Vec<OutboundMessage> = Vec::with_capacity(rows.len());
         for row in rows {
-            let message_id: String = row.get("id");
-            if current
-                .as_ref()
-                .is_none_or(|message| message.message_id != message_id)
-            {
-                if let Some(done) = current.take() {
-                    messages.push(done);
-                }
-                current = Some(OutboundMessage {
-                    message_id,
-                    conversation_id: row.get("conversation_id"),
-                    sender_peer: row.get("sender_id"),
-                    content: row.get("content"),
-                    execution_requested: row.get("execution_requested"),
-                    recipients: Vec::new(),
-                });
-            }
-            if let Some(peer) = row.get::<Option<String>, _>("peer_id")
-                && let Some(view) = current.as_mut()
-            {
-                view.recipients.push(peer);
-            }
+            messages.push(OutboundMessage {
+                message_id: row.get("id"),
+                conversation_id: row.get("conversation_id"),
+                sender_peer: row.get("sender_id"),
+                content: row.get("content"),
+                execution_requested: row.get("execution_requested"),
+                recipients: Vec::new(),
+            });
         }
-        if let Some(done) = current.take() {
-            messages.push(done);
+        if messages.is_empty() {
+            return Ok(messages);
+        }
+        let ids: Vec<&str> = messages
+            .iter()
+            .map(|message| message.message_id.as_str())
+            .collect();
+        let placeholders = vec!["?"; ids.len()].join(", ");
+        let sql = format!(
+            "SELECT message_id, peer_id FROM message_recipients
+             WHERE message_id IN ({placeholders}) ORDER BY rowid"
+        );
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+        for id in ids {
+            query = query.bind(id);
+        }
+        let positions: std::collections::HashMap<String, usize> = messages
+            .iter()
+            .enumerate()
+            .map(|(index, message)| (message.message_id.clone(), index))
+            .collect();
+        for row in query.fetch_all(self.pool()).await? {
+            let message_id: String = row.get("message_id");
+            if let Some(index) = positions.get(message_id.as_str())
+                && let Some(peer) = row.get::<Option<String>, _>("peer_id")
+            {
+                messages[*index].recipients.push(peer);
+            }
         }
         Ok(messages)
     }
@@ -918,6 +930,10 @@ pub struct AttemptOutcomeReport {
 }
 
 #[cfg(test)]
+#[path = "team/outbound_tests.rs"]
+mod outbound_tests;
+
+#[cfg(test)]
 mod tests {
     use super::Store;
     use sqlx::Row;
@@ -949,8 +965,8 @@ mod tests {
         )
         .await;
         assert!(
-            !markers.contains("SCAN a2a_tasks"),
-            "the outcome leg's marker fetch must not scan: {markers}"
+            markers.contains("SEARCH a2a_tasks USING"),
+            "the outcome leg's marker fetch must drive on the terminal index: {markers}"
         );
 
         let outcomes = plan(
@@ -964,25 +980,36 @@ mod tests {
              ORDER BY a.terminal_at ASC",
         )
         .await;
+        // EXPLAIN QUERY PLAN reports aliases, so assert on the alias.
         assert!(
-            !outcomes.contains("SCAN attempts"),
-            "the outcome leg's attempt fetch must not scan: {outcomes}"
+            outcomes.contains("SEARCH a USING"),
+            "the outcome leg's attempt fetch must drive on the state index: {outcomes}"
         );
 
         let outbound = plan(
             &store,
-            "SELECT m.id, m.conversation_id, m.sender_id, m.content, m.execution_requested, r.peer_id
+            "SELECT m.id, m.conversation_id, m.sender_id, m.content, m.execution_requested
              FROM messages m
              JOIN peers p ON p.id = m.sender_id
-             LEFT JOIN message_recipients r ON r.message_id = m.id
              WHERE p.host_id = 'node-test-1'
                AND m.id NOT IN (SELECT message_id FROM hub_outbound)
-             ORDER BY m.created_at, r.rowid",
+             ORDER BY m.created_at, m.rowid",
         )
         .await;
         assert!(
-            !outbound.contains("SCAN messages"),
-            "the outbound leg must drive on the sender index: {outbound}"
+            outbound.contains("SEARCH m USING") && outbound.contains("SEARCH p USING"),
+            "the outbound message leg must drive on the host and sender indexes: {outbound}"
+        );
+
+        let recipients = plan(
+            &store,
+            "SELECT message_id, peer_id FROM message_recipients
+             WHERE message_id IN ('probe') ORDER BY rowid",
+        )
+        .await;
+        assert!(
+            recipients.contains("SEARCH message_recipients USING"),
+            "the outbound recipient leg must drive on the message index: {recipients}"
         );
     }
 }

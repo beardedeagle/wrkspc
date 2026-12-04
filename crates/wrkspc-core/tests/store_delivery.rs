@@ -2193,7 +2193,7 @@ async fn unknown_attempt_cannot_transition_to_terminal() {
 /// its committed recipients in rowid order, including a message whose
 /// recipient list is empty (a post that addressed nobody).
 #[tokio::test]
-async fn pending_outbound_folds_recipients_in_one_pass() {
+async fn pending_outbound_orders_recipients_by_insert() {
     let store = Store::open_in_memory("perf-outbound-fold").await.unwrap();
     store
         .ensure_peer_on_host("codex", "codex", "harness", "node-test-1")
