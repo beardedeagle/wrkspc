@@ -131,28 +131,32 @@ fn canceled_mcp_http_setup_closes_the_bound_listener() {
     );
 
     // The dispatcher's lookup deadline (45s default) cancels the
-    // pending setup and the attempt surfaces as unknown.
-    let deadline = Instant::now() + Duration::from_secs(90);
-    let mut found = false;
-    while Instant::now() < deadline {
-        let attempts: Vec<serde_json::Value> = client
-            .get(format!("http://127.0.0.1:{port}/api/attempts/unknown"))
-            .send()
-            .expect("unknown fetch")
-            .json()
-            .expect("unknown json");
-        if attempts
-            .iter()
-            .any(|attempt| attempt["message_id"].as_str() == Some(lost.as_str()))
-        {
-            found = true;
+    // pending setup. The intent stays QUEUED — a timed-out lookup is
+    // not an attempt yet, so nothing surfaces as unknown — and the
+    // aborted setup's listener closes.
+    let deadline = Instant::now() + Duration::from_secs(95);
+    loop {
+        if std::net::TcpStream::connect(("127.0.0.1", listener_port)).is_err() {
             break;
         }
+        assert!(
+            Instant::now() < deadline,
+            "the listener outlived the canceled setup; node log:\n{}",
+            node_log(&dir)
+        );
         std::thread::sleep(Duration::from_millis(100));
     }
+    let unknown: Vec<serde_json::Value> = client
+        .get(format!("http://127.0.0.1:{port}/api/attempts/unknown"))
+        .send()
+        .expect("unknown fetch")
+        .json()
+        .expect("unknown json");
     assert!(
-        found,
-        "the canceled lookup must surface as an unknown attempt; node log:\n{}",
+        unknown
+            .iter()
+            .all(|attempt| attempt["message_id"].as_str() != Some(lost.as_str())),
+        "a timed-out lookup must not mark the intent unknown; node log:\n{}",
         node_log(&dir)
     );
 
