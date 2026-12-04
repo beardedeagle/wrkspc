@@ -1,12 +1,10 @@
 //! Store-tailing subscribe: the documented streaming-results
 //! transport.
 //!
-//! The SDK's default subscribe streams only in-process execution events;
-//! wrkspc's task transitions are store-driven (the delivery-report leg),
-//! so a subscriber would hear nothing. This handler keeps the SDK path
-//! for active executions and falls back to tailing the task row's
-//! version column: the snapshot, then each version change until the
-//! task reaches a terminal state, then the final task.
+//! The SDK streams the snapshot and in-process execution events but
+//! misses store-only transitions from the delivery-report leg. This
+//! handler merges SDK events with a tail of the task row and closes
+//! after delivering the final task.
 
 use a2a::event::StreamResponse;
 use a2a::{
@@ -24,13 +22,15 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 use wrkspc_core::Store;
 
+#[cfg(test)]
+mod tests;
+
 /// Poll cadence for store-tailing: bounds the worst-case subscribe lag
 /// without hammering the store with one query per poll per subscriber.
 const TAIL_POLL: Duration = Duration::from_millis(250);
 
 /// The wrkspc request handler: the SDK's [`DefaultRequestHandler`] for
-/// every method except `subscribe_to_task`, which tail-tails the store
-/// when no active execution exists.
+/// every method except `subscribe_to_task`, which also tails the store.
 #[derive(Clone)]
 pub struct WrkspcRequestHandler {
     // Debug is derived on demand by the SDK router's diagnostics; the
@@ -76,10 +76,8 @@ fn internal_error(error: wrkspc_core::StoreError) -> A2AError {
 /// the row goes terminal. The stream owns its store handle, so a client
 /// disconnect simply drops it, no watcher registration to unwind.
 ///
-/// `baseline` is the version the SDK stream (when merged) already
-/// reflects: a change-less poll emits NOTHING, and a version equal to
-/// the baseline means the SDK already delivered that record, so the
-/// tail ends silently instead of double-reporting.
+/// `baseline` is the latest row version already represented in the
+/// stream. A poll at or behind it emits nothing.
 fn tail_task(
     store: Store,
     task_id: String,
@@ -124,7 +122,7 @@ fn tail_task(
                     return Some((Err(internal_error(error)), tail));
                 }
             };
-            if row.version == tail.baseline.load(Ordering::SeqCst) {
+            if row.version <= tail.baseline.load(Ordering::SeqCst) {
                 if row.terminal {
                     // The merged SDK stream already delivered this
                     // terminal record; the tail adds nothing and ends.
@@ -132,7 +130,6 @@ fn tail_task(
                 }
                 continue;
             }
-            tail.baseline.store(row.version, Ordering::SeqCst);
             let task: Task = match serde_json::from_str(&row.task_json) {
                 Ok(task) => task,
                 Err(error) => {
@@ -140,6 +137,7 @@ fn tail_task(
                     return Some((Err(A2AError::internal(error.to_string())), tail));
                 }
             };
+            tail.baseline.store(row.version, Ordering::SeqCst);
             if row.terminal {
                 tail.done = true;
                 return Some((Ok(StreamResponse::Task(task)), tail));
@@ -157,11 +155,8 @@ fn tail_task(
     }))
 }
 
-/// Merges the SDK's execution-event stream with the store tail. SDK
-/// items are relayed as-is and re-baseline the tail (the executor
-/// persists before it emits), the tail adds only store-driven
-/// transitions the SDK never sees, and the merged stream ends when
-/// either source delivers a terminal task.
+/// Merges SDK events with store transitions not represented by those
+/// events. Either source can deliver the terminal task and end the stream.
 fn merged_subscribe(
     store: Store,
     task_id: String,
@@ -177,8 +172,28 @@ fn merged_subscribe(
             let task_id = task_id.clone();
             let baseline = baseline.clone();
             async move {
-                if let Ok(Some(row)) = store.task_get(&task_id).await {
-                    baseline.store(row.version, Ordering::SeqCst);
+                // The SDK persists before emitting, but this lookup may
+                // see a newer store-only transition. Acknowledge only
+                // the task or status this SDK item actually represents.
+                if let Ok(event @ (StreamResponse::Task(_) | StreamResponse::StatusUpdate(_))) =
+                    &item
+                    && let Ok(Some(row)) = store.task_get(&task_id).await
+                    && row.version > baseline.load(Ordering::SeqCst)
+                    && let Ok(stored) = serde_json::from_str::<Task>(&row.task_json)
+                {
+                    let covers_row = match event {
+                        StreamResponse::Task(task) => task == &stored,
+                        StreamResponse::StatusUpdate(update) => {
+                            !row.terminal
+                                && update.task_id == stored.id
+                                && update.context_id == stored.context_id
+                                && update.status == stored.status
+                        }
+                        _ => false,
+                    };
+                    if covers_row {
+                        baseline.fetch_max(row.version, Ordering::SeqCst);
+                    }
                 }
                 item
             }
@@ -260,9 +275,8 @@ impl RequestHandler for WrkspcRequestHandler {
         // tasks with no active execution (parking on a waiter instead
         // of erroring). Store-driven transitions (the delivery-report
         // leg) reach neither. When the SDK returns a stream, merge it
-        // with a store tail keyed on the row version: SDK items relay
-        // as-is and re-baseline the tail, which adds only transitions
-        // the SDK never saw.
+        // with a store tail keyed on the row version. Only SDK items
+        // that match a stored version can advance the tail's baseline.
         let sdk = match self.inner.subscribe_to_task(params, req.clone()).await {
             Ok(stream) => stream,
             Err(error) => {
@@ -284,12 +298,20 @@ impl RequestHandler for WrkspcRequestHandler {
                 };
             }
         };
-        let Some(row) = self.store.task_get(&req.id).await.map_err(internal_error)? else {
+        if self
+            .store
+            .task_get(&req.id)
+            .await
+            .map_err(internal_error)?
+            .is_none()
+        {
             // This store does not know the task: the SDK stream alone
             // is authoritative, nothing to tail.
             return Ok(sdk);
-        };
-        let baseline = Arc::new(AtomicI64::new(row.version));
+        }
+        // Task versions start at 1. The SDK captured its snapshot before
+        // the existence check, so the row we've read is not yet covered.
+        let baseline = Arc::new(AtomicI64::new(0));
         Ok(merged_subscribe(self.store.clone(), req.id, baseline, sdk))
     }
 
