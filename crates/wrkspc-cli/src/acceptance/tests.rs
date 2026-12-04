@@ -224,7 +224,11 @@ async fn rest_post(
     let mut builder = axum::http::Request::builder()
         .method("POST")
         .uri(path)
-        .header(CONTENT_TYPE, "application/json");
+        .header(CONTENT_TYPE, "application/json")
+        // The SDK's wire client declares the A2A protocol version;
+        // since a2a-server-lf 0.6.0 the REST surface enforces it and
+        // defaults a missing header to 0.3 (refused).
+        .header("a2a-version", "1.0");
     if let Some(identity) = identity {
         builder = builder.header("x-wrkspc-peer", identity);
     }
@@ -687,6 +691,10 @@ async fn rest_task_routes_are_host_queue_scoped() {
             .method(method)
             .uri(uri)
             .header("x-wrkspc-peer", "node-test-1")
+            // The SDK's wire client declares the A2A protocol version;
+            // since a2a-server-lf 0.6.0 the REST surface enforces it
+            // and defaults a missing header to 0.3 (refused).
+            .header("a2a-version", "1.0")
             .body(axum::body::Body::empty())
             .unwrap()
     };
