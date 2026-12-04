@@ -85,11 +85,12 @@ pub(crate) async fn post_message(
                     .store
                     .resolve_peer_ref(&target)
                     .await
-                    .map_err(|error| {
-                        (
+                    .map_err(|error| match error {
+                        wrkspc_core::StoreError::AmbiguousPeerRef { .. } => (
                             StatusCode::BAD_REQUEST,
                             Json(json!({ "error": error.to_string() })),
-                        )
+                        ),
+                        other => store_error(other),
                     })?;
                 let Some(peer_id) = peer_id else {
                     return Err((

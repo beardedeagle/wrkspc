@@ -179,7 +179,17 @@ pub(crate) async fn patch_peer(
             }
         }
     }
-    let entry = state.store.roster_entry(&id).await.map_err(store_error)?;
+    let entry = state
+        .store
+        .roster_entry(&id)
+        .await
+        .map_err(store_error)?
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": "unknown peer" })),
+            )
+        })?;
     Ok(Json(json!(entry)))
 }
 

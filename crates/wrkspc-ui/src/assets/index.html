@@ -1207,7 +1207,16 @@ async function loadPeers() {
             const alias = input.value.trim();
             const next = alias && alias !== p.peer_id ? alias : null;
             try { await api("/api/peers/" + encodeURIComponent(p.peer_id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ alias: next }) }); }
-            catch { /* surface the error on the next poll */ }
+            catch {
+              // A failed rename must not look persisted: close the
+              // inline editor by invalidating the region (the rebuild
+              // restores the server's name) and tell the operator the
+              // edit did not land instead of staying silent.
+              invalidate("peers");
+              window.alert("the rename failed — the name was not changed");
+              await refreshCohort();
+              return;
+            }
             await refreshCohort();
           };
           let done = false;
@@ -1300,7 +1309,13 @@ async function setPeerStatus(id, status, confirmText) {
   if (!window.confirm(confirmText)) return;
   try {
     await api("/api/peers/" + encodeURIComponent(id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
-  } catch { /* the next poll surfaces the error */ }
+  } catch {
+    // A failed status change must not look applied: invalidate the
+    // region so the rebuild restores the server's state, and tell the
+    // operator the click did not land instead of staying silent.
+    invalidate("peers");
+    window.alert("the " + status + " change failed — the peer's status was not changed");
+  }
   await refreshCohort();
 }
 
@@ -1444,16 +1459,27 @@ function setComposeMode(mode) {
 }
 
 /* ---- @ mentions: directed posts (delivery-scoped; transcript stays shared) ---- */
-// Resolves "@name" tokens (alias first, then peer id) against the roster.
+// Resolves "@name" tokens (alias first, then peer id) against the roster,
+// mirroring the server's tokenizer: punctuation may precede the `@`
+// (`(@codex` addresses codex), an alphanumeric immediately before the
+// `@` is an address, not a mention (`user@example.com`), trailing
+// punctuation is trimmed, and the lookup is case-insensitive like the
+// server's COLLATE NOCASE match.
 // The message still lands in the shared transcript; only the resolved
 // targets receive a delivery and take a turn.
 function composeTargets(text) {
   const targets = [];
   const unknown = [];
-  for (const match of text.matchAll(/(^|\s)@([A-Za-z0-9._-]+)/g)) {
-    const token = match[2];
-    const peer = rosterEntries.find((p) => p.alias === token)
-      || rosterEntries.find((p) => p.peer_id === token);
+  for (const word of text.split(/\s+/)) {
+    const at = word.indexOf("@");
+    if (at === -1) continue;
+    const prev = at > 0 ? word[at - 1] : "";
+    if (/[A-Za-z0-9]/.test(prev)) continue;
+    const token = word.slice(at + 1).replace(/[^A-Za-z0-9._-]+$/, "");
+    if (!token) continue;
+    const lower = token.toLowerCase();
+    const peer = rosterEntries.find((p) => p.alias && p.alias.toLowerCase() === lower)
+      || rosterEntries.find((p) => p.peer_id.toLowerCase() === lower);
     if (!peer) {
       if (!unknown.includes(token)) unknown.push(token);
       continue;
@@ -2213,8 +2239,12 @@ async function renderAll() {
       turn.body.appendChild(renderMarkdown(turn.parts.join("")));
     }
     restoreScroll(scroll, before);
-    renderEventFeed(feed);
   });
+  // The feed renders on EVERY event (fence/claim/ack included), never
+  // only when authored content changed: its own hash keeps the render
+  // cheap, and nesting it inside the transcript guard left it stale
+  // until the next chat event.
+  renderEventFeed(feed);
 
   // The gates menu: one row per gateable member, with pause/block toggles and
   // kick. The operator is not gateable — it is in every room by construction and
@@ -2320,19 +2350,32 @@ async function applyBulkGate(action) {
   const room = selected;
   const members = roomMembers.slice();
   const fences = roomFences.slice();
+  // One failure must not abort the remaining gates silently: every
+  // request is attempted and the operator hears exactly how many
+  // landed.
+  let failures = 0;
   if (action === "clear") {
     for (const gate of fences) {
-      await api("/api/fences/" + gate.id, { method: "DELETE" });
+      try { await api("/api/fences/" + gate.id, { method: "DELETE" }); }
+      catch { failures++; }
     }
   } else {
     for (const peer of members) {
       if (fences.some((gate) => gate.peer_id === peer && gate.kind === action)) continue;
-      await api("/api/conversations/" + room + "/fences", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ peer_id: peer, kind: action }),
-      });
+      try {
+        await api("/api/conversations/" + room + "/fences", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ peer_id: peer, kind: action }),
+        });
+      } catch {
+        failures++;
+      }
     }
+  }
+  if (failures > 0) {
+    alert(failures + " gate " + (action === "clear" ? "clear" : "set")
+      + " request(s) failed — the rest were applied");
   }
   if (selected === room) await renderAll();
 }

@@ -101,6 +101,18 @@ fn set_cookie_value(token: &str, secure: bool) -> String {
     )
 }
 
+/// Extracts the credential after a `Bearer ` scheme prefix, matching
+/// the scheme case-insensitively: HTTP auth schemes are
+/// case-insensitive per RFC 9110, and clients send both casings.
+fn bearer_token(value: &str) -> Option<&str> {
+    const SCHEME: &str = "Bearer ";
+    if value.len() > SCHEME.len() && value[..SCHEME.len()].eq_ignore_ascii_case(SCHEME) {
+        Some(&value[SCHEME.len()..])
+    } else {
+        None
+    }
+}
+
 /// The presented login cookie value, if any.
 fn presented_cookie(headers: &axum::http::HeaderMap) -> Option<String> {
     let header = headers.get(axum::http::header::COOKIE)?.to_str().ok()?;
@@ -213,7 +225,7 @@ impl UiServer {
                         .headers()
                         .get(axum::http::header::AUTHORIZATION)
                         .and_then(|value| value.to_str().ok())
-                        .and_then(|value| value.strip_prefix("Bearer "))
+                        .and_then(bearer_token)
                         .map(|value| ct_equals(value, &token))
                         .unwrap_or(false);
                     let cookie_ok = presented
@@ -405,6 +417,16 @@ mod tests {
     #[test]
     fn ct_equals_accepts_equal_tokens() {
         assert!(ct_equals("test-token-1234", "test-token-1234"));
+    }
+
+    #[test]
+    fn bearer_token_matches_the_scheme_case_insensitively() {
+        assert_eq!(bearer_token("Bearer abc123"), Some("abc123"));
+        assert_eq!(bearer_token("bearer abc123"), Some("abc123"));
+        assert_eq!(bearer_token("BEARER abc123"), Some("abc123"));
+        assert_eq!(bearer_token("Bearer"), None);
+        assert_eq!(bearer_token("Basic abc123"), None);
+        assert_eq!(bearer_token(""), None);
     }
 
     #[test]
