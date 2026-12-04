@@ -26,3 +26,6 @@ output/
 dist/
 docs/book
 spikes/
+# Downloaded gate tools (the pinned jq used by `just test-osv`): the
+# recipes fetch them on demand, they must never ride into history.
+.tools/
