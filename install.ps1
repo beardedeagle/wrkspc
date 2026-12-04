@@ -257,7 +257,14 @@ function Invoke-SetupNode {
     New-Item -ItemType Directory -Path $nodeDir -Force | Out-Null
 
     $bindings = Join-Path $nodeDir "bindings.toml"
-    if (-not (Test-Path $bindings)) {
+    # An existing file is only kept when the operator says so; a
+    # broken setup must be able to regenerate instead of being stuck
+    # with whatever is on disk.
+    $regenerate = $true
+    if (Test-Path $bindings) {
+        $regenerate = (Invoke-Ask "bindings.toml exists, keep it? (n regenerates)" "y") -ne "y"
+    }
+    if ($regenerate) {
         $harness = Invoke-Ask "Harness to bind (codex|claude|gemini|pi|qwen|kimi|mcode)" "codex"
         $cwd = Invoke-Ask "Project directory for the binding (cwd)" $env:USERPROFILE
         switch ($harness) {
