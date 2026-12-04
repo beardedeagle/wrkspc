@@ -51,11 +51,12 @@ agent-client-protocol = { version = "=5.6.1", features = ["process", "stdio"] }
 # (RUSTSEC-2026-0457 and RUSTSEC-2026-0462), plus the earlier transport fixes.
 rmcp = "=3.12.0"
 
-# A2A SDK: the three crates are reviewed as one pin set; a2a-lf advanced
-# to 0.4.3 while the server and client stay at their reviewed pins.
+# A2A SDK: the three crates are reviewed as one pin set; all three
+# advance deliberately (owner-approved fold of dependabot bumps) and
+# stay exact-pinned so no member moves without a review pass.
 a2a-lf = "=0.4.3"
-a2a-server-lf = "=0.5.3"
-a2a-client-lf = "=0.2.9"
+a2a-server-lf = "=0.6.0"
+a2a-client-lf = "=0.3.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
