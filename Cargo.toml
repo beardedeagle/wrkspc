@@ -54,7 +54,7 @@ rmcp = "=3.12.0"
 # A2A SDK: the three crates are reviewed as one pin set; a2a-lf advanced
 # to 0.4.3 while the server and client stay at their reviewed pins.
 a2a-lf = "=0.4.3"
-a2a-server-lf = "=0.5.3"
+a2a-server-lf = "=0.6.0"
 a2a-client-lf = "=0.2.9"
 
 [workspace.lints.rust]
