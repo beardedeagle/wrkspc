@@ -97,11 +97,12 @@ fn node_boots_despite_a_hung_harness_binding() {
 
     // Deliver REAL work against the hung binding: the claim task's
     // session lookup hangs on the ACP handshake, but every claim task
-    // carries its own deadline (45s), so the hung adapter degrades
-    // into a VISIBLE unknown attempt instead of a silent stall — and
-    // the node keeps serving the whole time.
+    // carries its own deadline (45s). A transient stall stays queued;
+    // after three consecutive deadlines the hung adapter degrades
+    // into a VISIBLE unknown attempt instead of retrying silently —
+    // and the node keeps serving the whole time.
     let lost = post(&client, port, &conversation, "deliver to a hung harness");
-    let deadline = Instant::now() + Duration::from_secs(55);
+    let deadline = Instant::now() + Duration::from_secs(160);
     let mut found = None;
     while Instant::now() < deadline {
         let attempts = unknown_attempts(&client, port);

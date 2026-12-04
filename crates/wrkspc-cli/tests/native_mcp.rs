@@ -131,9 +131,10 @@ fn canceled_mcp_http_setup_closes_the_bound_listener() {
     );
 
     // The dispatcher's lookup deadline (45s default) cancels the
-    // pending setup. The intent stays QUEUED — a timed-out lookup is
-    // not an attempt yet, so nothing surfaces as unknown — and the
-    // aborted setup's listener closes.
+    // pending setup. Within the consecutive-timeout budget the intent
+    // stays QUEUED — a single timed-out lookup is not an attempt yet,
+    // so nothing surfaces as unknown — and the aborted setup's
+    // listener closes.
     let deadline = Instant::now() + Duration::from_secs(95);
     loop {
         if std::net::TcpStream::connect(("127.0.0.1", listener_port)).is_err() {

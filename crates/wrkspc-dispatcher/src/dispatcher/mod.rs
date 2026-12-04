@@ -133,6 +133,11 @@ struct DispatchState {
     /// and a stale task's timeout can mark an attempt unknown that
     /// another drive is actively executing.
     lookup_pending: HashSet<String>,
+    /// Consecutive lookup timeouts per intent (same key shape as
+    /// [`lookup_pending`](DispatchState::lookup_pending)): the streak
+    /// gates the degradation into a visible unknown attempt, and any
+    /// completed lookup clears it.
+    lookup_timeouts: HashMap<String, u32>,
     /// Cancellations durably recorded for attempts not yet registered
     /// as in-flight (the claim-to-registration window): the drive
     /// consumes its entry and refuses to send.
@@ -549,6 +554,13 @@ impl Dispatcher {
 /// Claims and drives one intent: deadline-bounded lookup → busy gate →
 /// claim → drive. Returns the attempt id so the run loop can attribute
 /// a panicked task.
+///
+/// Consecutive lookup timeouts before a queued intent degrades into a
+/// visible unknown attempt: three deadlines ride out any adapter cold
+/// start (~135s at the 45s default) while a permanently hung adapter
+/// still surfaces for the operator instead of retrying silently.
+const LOOKUP_TIMEOUTS_BEFORE_UNKNOWN: u32 = 3;
+
 async fn claim_and_drive(
     store: Store,
     provider: Arc<dyn SessionProvider>,
@@ -589,19 +601,79 @@ async fn claim_and_drive(
         }
         Ok(None) => None,
         Err(_) => {
-            // A timed-out lookup leaves the intent queued: no claim, no
-            // unknown marking. Claiming here would convert a transient
-            // adapter stall into an operator-blocked attempt — drive
-            // failures reconcile as unknown with no retry path — and
-            // the next sweep re-runs the lookup anyway.
-            tracing::warn!(
-                recipient_id = %intent.recipient_id,
-                message_id = %intent.message_id,
-                "session lookup timed out; the intent stays queued for the next sweep"
+            // A timed-out lookup retries while the adapter may just be
+            // slow (a cold start): the intent stays queued for the
+            // next sweep. But a PERMANENTLY nonresponsive adapter must
+            // surface instead of retrying silently forever — after
+            // LOOKUP_TIMEOUTS_BEFORE_UNKNOWN consecutive timeouts the
+            // intent is claimed fresh-only (a concurrent drive's
+            // attempt is never touched) and marked unknown.
+            let key = format!("{}/{}", intent.message_id, intent.recipient_id);
+            let consecutive = {
+                let mut state_guard = lock_state(&state);
+                let count = state_guard.lookup_timeouts.entry(key.clone()).or_insert(0);
+                *count += 1;
+                *count
+            };
+            if consecutive < LOOKUP_TIMEOUTS_BEFORE_UNKNOWN {
+                tracing::warn!(
+                    recipient_id = %intent.recipient_id,
+                    message_id = %intent.message_id,
+                    consecutive,
+                    "session lookup timed out; the intent stays queued for the next sweep"
+                );
+                return ok(key);
+            }
+            let reason = format!(
+                "session lookup timed out {consecutive} consecutive sweeps (adapter nonresponsive)"
             );
-            return ok(format!("{}/{}", intent.message_id, intent.recipient_id));
+            let claimed = match store
+                .claim_intent_if_unclaimed(&intent.message_id, &intent.recipient_id)
+                .await
+            {
+                Ok(claimed) => claimed,
+                Err(error) => {
+                    tracing::warn!(
+                        %error,
+                        message_id = %intent.message_id,
+                        recipient_id = %intent.recipient_id,
+                        "claim failed after repeated lookup timeouts",
+                    );
+                    return ok(key);
+                }
+            };
+            let Some(attempt_id) = claimed else {
+                // Someone else owns the intent now: the stall is over
+                // from this intent's point of view.
+                let mut state_guard = lock_state(&state);
+                state_guard.lookup_timeouts.remove(&key);
+                return ok(key);
+            };
+            if let Err(error) = store.mark_unknown(&attempt_id, &reason).await {
+                tracing::warn!(
+                    %error, %attempt_id, "unknown write after repeated lookup timeouts failed"
+                );
+            }
+            let _ = store
+                .append_event(
+                    &intent.conversation_id,
+                    "dispatch.unknown",
+                    &json!({ "attempt_id": attempt_id, "reason": reason }),
+                )
+                .await;
+            let mut state_guard = lock_state(&state);
+            state_guard.lookup_timeouts.remove(&key);
+            return ok(attempt_id);
         }
     };
+    // Any COMPLETED lookup — the adapter answered — clears the
+    // consecutive-timeout streak for this intent.
+    {
+        let mut state_guard = lock_state(&state);
+        state_guard
+            .lookup_timeouts
+            .remove(&format!("{}/{}", intent.message_id, intent.recipient_id));
+    }
     let busy_peer = {
         let mut state_guard = lock_state(&state);
         match binding {

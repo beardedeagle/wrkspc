@@ -228,6 +228,71 @@ async fn lookup_timeout_leaves_the_intent_queued_for_retry() {
     let _ = shutdown_tx.send(());
 }
 
+/// A PERMANENTLY nonresponsive adapter must not retry silently
+/// forever: after the consecutive-timeout budget the intent degrades
+/// into a visible unknown attempt carrying the nonresponsive reason.
+#[tokio::test]
+async fn repeated_lookup_timeouts_degrade_to_unknown() {
+    let store = Store::open_in_memory("lookup-timeout-degrade")
+        .await
+        .unwrap();
+    let (conversation, message_id) = common::seed_fixture(&store).await;
+
+    struct HungProvider;
+    impl SessionProvider for HungProvider {
+        fn lookup(
+            &self,
+            _peer_id: &str,
+        ) -> Pin<Box<dyn Future<Output = Option<SessionBinding>> + Send + '_>> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    let (dispatcher, _handle) = Dispatcher::new(store.clone(), Arc::new(HungProvider), config());
+    let (shutdown_tx, shutdown_rx) = oneshot::channel();
+    tokio::spawn(async move {
+        dispatcher
+            .run(async move {
+                let _ = shutdown_rx.await;
+            })
+            .await
+            .expect("dispatcher run");
+    });
+
+    // Three consecutive deadlines (~300ms each at this config) and the
+    // attempt must surface — the earlier sweeps keep it queued.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let mut degraded = None;
+    while degraded.is_none() {
+        let unknown = store.unknown_attempts().await.unwrap();
+        degraded = unknown
+            .into_iter()
+            .find(|attempt| attempt.message_id == message_id);
+        if degraded.is_none() {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the hung lookup must degrade into an unknown attempt"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+    let reason = degraded.and_then(|attempt| attempt.stop_reason);
+    assert!(
+        reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("nonresponsive")),
+        "the degraded attempt must carry the nonresponsive reason, got: {reason:?}"
+    );
+    let events = store.events_since(&conversation, 0, 100).await.unwrap();
+    assert!(
+        events.iter().any(
+            |e| e.kind == "dispatch.unknown" && e.payload.to_string().contains("nonresponsive")
+        ),
+        "the degradation must be visible in the feed"
+    );
+    let _ = shutdown_tx.send(());
+}
+
 /// A drive task that panics reconciles its attempt as unknown —
 /// the session is freed by the guard, but the attempt is blocked until
 /// the operator decides, and the failure is visible in the feed.
