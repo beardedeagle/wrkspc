@@ -62,6 +62,11 @@ pub async fn run_poll_loop(
     let ack_url = format!("{hub_url}/delivery-ack");
     let mut ticker = tokio::time::interval(interval);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    // The queue walk's cursor survives ACROSS ticks: a queue deeper
+    // than the per-tick cap must resume where the last tick stopped.
+    // Resetting it every tick would re-fetch the newest page forever
+    // and starve every row beyond the cap permanently.
+    let mut page_token = String::new();
     loop {
         tokio::select! {
             _ = ticker.tick() => {}
@@ -73,7 +78,6 @@ pub async fn run_poll_loop(
             }
         }
         let mut tasks: Vec<TaskRow> = Vec::new();
-        let mut page_token = String::new();
         // The hub pages the queue (50 tasks newest-first by default) and
         // keeps terminal rows, so a queue deeper than one page must be
         // walked or older pending deliveries stay unreachable forever.
@@ -133,6 +137,10 @@ pub async fn run_poll_loop(
                         })
                         .collect();
                     tasks.extend(rows);
+                    // Capture the cursor BEFORE the cap check: on a
+                    // capped tick the saved token resumes the walk on
+                    // the NEXT tick instead of re-fetching this page.
+                    page_token = response.next_page_token;
                     if tasks.len() >= MAX_TASKS_PER_TICK {
                         tracing::warn!(
                             tasks = tasks.len(),
@@ -140,10 +148,9 @@ pub async fn run_poll_loop(
                         );
                         break;
                     }
-                    if response.next_page_token.is_empty() {
+                    if page_token.is_empty() {
                         break;
                     }
-                    page_token = response.next_page_token;
                 }
                 Err(error) => {
                     tracing::warn!(%error, "hub poll failed; retrying");

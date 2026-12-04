@@ -54,6 +54,11 @@ enum Command {
     Shutdown,
 }
 
+/// The admission bound shared by the serialized unit queue and the
+/// pre-handshake command queue: beyond it a request is rejected as
+/// definitely unsent instead of growing memory without limit.
+const ADMISSION_BOUND: usize = 64;
+
 /// Owns the adapter connection task; cheap to clone, safe to share.
 #[derive(Debug)]
 pub struct SessionHandle {
@@ -361,18 +366,43 @@ async fn run_session_loop(
     // transport task tears the child down, and closed() carries the
     // reason — a half-alive session that answers NotRunning forever
     // would look connected to the registry and never be evicted.
-    if let Err(error) = connection
-        .send_request(InitializeRequest::new(ProtocolVersion::V1))
-        .block_task()
-        .await
+    //
+    // A HUNG adapter (one that never answers the handshake) must not
+    // park the loop on it: the initialize races the command channel,
+    // so shutdown is serviced while the handshake is pending. A
+    // command arriving before the handshake completes is queued and
+    // replayed after it — initialize still precedes every command.
+    let mut pre_handshake: Vec<Command> = Vec::new();
     {
-        // A refused initialize FAILS THE CONNECTION: the error rides
-        // the connection task into with_connection, the child is torn
-        // down, and closed() carries the reason — a half-alive session
-        // that answered NotRunning forever would look connected to the
-        // registry and never be evicted.
-        tracing::error!(%error, "adapter initialize failed");
-        return Err(error);
+        let initialize = connection
+            .send_request(InitializeRequest::new(ProtocolVersion::V1))
+            .block_task();
+        tokio::pin!(initialize);
+        loop {
+            tokio::select! {
+                result = &mut initialize => {
+                    if let Err(error) = result {
+                        tracing::error!(%error, "adapter initialize failed");
+                        return Err(error);
+                    }
+                    break;
+                }
+                command = cmd_rx.recv() => match command {
+                    Some(Command::Shutdown) | None => return Ok(()),
+                    Some(command) => {
+                        if pre_handshake.len() >= ADMISSION_BOUND {
+                            // The pre-handshake queue shares the serialized
+                            // queue's admission bound: a stalled handshake
+                            // must not accumulate an unbounded Vec while
+                            // submit_unit is rejecting at 64.
+                            reject_queued_command(command);
+                        } else {
+                            pre_handshake.push(command);
+                        }
+                    }
+                },
+            }
+        }
     }
 
     // Serialization: one unit in flight at a time; the unit runs as a
@@ -383,6 +413,20 @@ async fn run_session_loop(
     let mut pending: std::collections::VecDeque<Unit> = std::collections::VecDeque::new();
     let mut in_flight = false;
     let mut done_rx: Option<oneshot::Receiver<()>> = None;
+
+    // Commands queued while the handshake was pending replay now, in
+    // order, before the live channel is served.
+    for command in pre_handshake {
+        if !dispatch_command(
+            &connection,
+            &mut done_rx,
+            &mut pending,
+            &mut in_flight,
+            command,
+        ) {
+            return Ok(());
+        }
+    }
 
     loop {
         tokio::select! {
@@ -417,54 +461,95 @@ async fn run_session_loop(
             }
             command = cmd_rx.recv() => {
                 let Some(command) = command else { break };
-                match command {
-                    Command::Shutdown => break,
-                    Command::NewSession {
-                        cwd,
-                        mcp_servers,
-                        respond,
-                    } => submit_unit(
-                        &connection,
-                        &mut done_rx,
-                        &mut pending,
-                        &mut in_flight,
-                        Unit::NewSession { cwd, mcp_servers, respond },
-                    ),
-                    Command::Prompt {
-                        session_id,
-                        blocks,
-                        respond,
-                    } => submit_unit(
-                        &connection,
-                        &mut done_rx,
-                        &mut pending,
-                        &mut in_flight,
-                        Unit::Prompt { session_id, blocks, respond },
-                    ),
-                    Command::SetConfigOption {
-                        session_id,
-                        config_id,
-                        value,
-                        respond,
-                    } => submit_unit(
-                        &connection,
-                        &mut done_rx,
-                        &mut pending,
-                        &mut in_flight,
-                        Unit::SetConfig { session_id, config_id, value, respond },
-                    ),
-                    Command::Cancel { session_id } => {
-                        if let Err(error) =
-                            connection.send_notification(CancelNotification::new(session_id))
-                        {
-                            tracing::warn!(%error, "session/cancel notification failed");
-                        }
-                    }
+                if !dispatch_command(
+                    &connection,
+                    &mut done_rx,
+                    &mut pending,
+                    &mut in_flight,
+                    command,
+                ) {
+                    break;
                 }
             }
         }
     }
     Ok(())
+}
+
+/// Serves one command into the session's serialization machinery.
+/// Returns `false` for [`Command::Shutdown`], which ends the loop.
+fn dispatch_command(
+    connection: &ConnectionTo<Agent>,
+    done_rx: &mut Option<oneshot::Receiver<()>>,
+    pending: &mut std::collections::VecDeque<Unit>,
+    in_flight: &mut bool,
+    command: Command,
+) -> bool {
+    match command {
+        Command::Shutdown => false,
+        Command::NewSession {
+            cwd,
+            mcp_servers,
+            respond,
+        } => {
+            submit_unit(
+                connection,
+                done_rx,
+                pending,
+                in_flight,
+                Unit::NewSession {
+                    cwd,
+                    mcp_servers,
+                    respond,
+                },
+            );
+            true
+        }
+        Command::Prompt {
+            session_id,
+            blocks,
+            respond,
+        } => {
+            submit_unit(
+                connection,
+                done_rx,
+                pending,
+                in_flight,
+                Unit::Prompt {
+                    session_id,
+                    blocks,
+                    respond,
+                },
+            );
+            true
+        }
+        Command::SetConfigOption {
+            session_id,
+            config_id,
+            value,
+            respond,
+        } => {
+            submit_unit(
+                connection,
+                done_rx,
+                pending,
+                in_flight,
+                Unit::SetConfig {
+                    session_id,
+                    config_id,
+                    value,
+                    respond,
+                },
+            );
+            true
+        }
+        Command::Cancel { session_id } => {
+            if let Err(error) = connection.send_notification(CancelNotification::new(session_id)) {
+                tracing::warn!(%error, "session/cancel notification failed");
+            }
+            true
+        }
+    }
 }
 
 /// Whether the caller of a queued unit has gone away.
@@ -473,6 +558,25 @@ fn unit_abandoned(unit: &Unit) -> bool {
         Unit::Prompt { respond, .. } => respond.is_closed(),
         Unit::NewSession { respond, .. } => respond.is_closed(),
         Unit::SetConfig { respond, .. } => respond.is_closed(),
+    }
+}
+
+/// Rejects a command that overflowed the pre-handshake bound as
+/// definitely unsent. A cancel carries no reply channel, and nothing
+/// can be in flight before the handshake completes, so dropping it is
+/// equivalent.
+fn reject_queued_command(command: Command) {
+    match command {
+        Command::Prompt { respond, .. } => {
+            let _ = respond.send(Err(AcpError::QueueFull));
+        }
+        Command::NewSession { respond, .. } => {
+            let _ = respond.send(Err(AcpError::QueueFull));
+        }
+        Command::SetConfigOption { respond, .. } => {
+            let _ = respond.send(Err(AcpError::QueueFull));
+        }
+        Command::Cancel { .. } | Command::Shutdown => {}
     }
 }
 
@@ -486,9 +590,8 @@ fn submit_unit(
     in_flight: &mut bool,
     unit: Unit,
 ) {
-    const MAX_PENDING: usize = 64;
     if *in_flight {
-        if pending.len() >= MAX_PENDING {
+        if pending.len() >= ADMISSION_BOUND {
             match unit {
                 Unit::Prompt { respond, .. } => {
                     let _ = respond.send(Err(AcpError::QueueFull));

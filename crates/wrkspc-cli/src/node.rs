@@ -36,7 +36,11 @@ pub struct NodeRunArgs {
     #[arg(long)]
     pub hub: Option<String>,
     /// This node's host id (its certificate SAN); required with `--hub`.
-    #[arg(long, requires = "hub")]
+    /// A blank value is rejected at parse time: an empty host id would
+    /// be assigned to the bindings and stick there — the team-mode
+    /// cutover only rewrites the local marker host, so it would never
+    /// run again for those peers.
+    #[arg(long, requires = "hub", value_parser = parse_host_id)]
     pub host_id: Option<String>,
     /// CA PEM to verify the hub's certificate (required with `--hub`).
     #[arg(long, requires = "hub")]
@@ -73,6 +77,16 @@ pub struct NodeRunArgs {
     pub ui_token_file: Option<PathBuf>,
 }
 
+/// Parses `--host-id`: rejects blank values so an empty host id can
+/// never be assigned to the bindings by the team-mode cutover.
+fn parse_host_id(value: &str) -> Result<String, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err("host id must not be empty".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
 /// The node's keychain identity: `--node-name` when given, otherwise the
 /// host id (its certificate SAN, with the `.mtls.devlocal.home.arpa`
 /// suffix trimmed), otherwise `default`.
@@ -104,6 +118,31 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
         return Err("bindings file declares no [[binding]] entries".into());
     }
     let db = canonical_db_path(&args.db)?;
+
+    // One node per database: a second process would clear the running
+    // node's readiness marker below and then fail at bind, leaving the
+    // healthy node unreadable. Take an exclusive pid lock first — a
+    // live owner refuses, a stale pid from a crashed run is replaced.
+    // (The lock is released with the readiness marker at shutdown.)
+    let db_lock = acquire_db_lock(&db)?;
+
+    // The readiness marker announces a serving node; a previous run
+    // that crashed before its clean shutdown leaves a stale marker
+    // that would look ready during this run's startup window. Clear
+    // a regular stale marker now; a symlink at the path is left
+    // alone for the write-time refusal below.
+    let ready_marker = format!("{}.ready", db.display());
+    match std::fs::symlink_metadata(&ready_marker) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {}
+        Ok(_) => tokio::fs::remove_file(&ready_marker)
+            .await
+            .map_err(|e| format!("cannot remove stale readiness marker {ready_marker}: {e}"))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!("cannot stat readiness marker {ready_marker}: {error}").into());
+        }
+    }
+
     let store = Store::open(&db, "wrkspc-node").await?;
 
     // Enrol the operator and the harness bindings. Conversations are
@@ -370,5 +409,105 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
     {
         tracing::warn!(%error, "readiness marker removal failed");
     }
+    if let Err(error) = tokio::fs::remove_file(db_lock).await
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(%error, "database lock removal failed");
+    }
     Ok(())
+}
+
+/// Acquires the exclusive per-database owner lock, refusing a live
+/// owner and replacing a stale one. The lock file records the owning
+/// pid; liveness is a `kill(pid, 0)` probe, so a crashed run's lock
+/// never wedges the next start.
+fn acquire_db_lock(db: &std::path::Path) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
+    use std::io::Write;
+    let lock_path = std::path::PathBuf::from(format!("{}.lock", db.display()));
+    loop {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock_path)
+        {
+            Ok(mut file) => {
+                writeln!(file, "{}", std::process::id())?;
+                return Ok(lock_path);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                let pid = std::fs::read_to_string(&lock_path)
+                    .ok()
+                    .and_then(|contents| contents.trim().parse::<i32>().ok());
+                match pid {
+                    Some(pid) if pid > 0 && pid_alive(pid) => {
+                        return Err(format!(
+                            "another node (pid {pid}) owns {} — refusing to start a second node on one database",
+                            lock_path.display(),
+                        )
+                        .into());
+                    }
+                    _ => {
+                        // A stale lock from a crashed run: replace it.
+                        std::fs::remove_file(&lock_path).ok();
+                    }
+                }
+            }
+            Err(error) => {
+                return Err(format!("cannot create {}: {error}", lock_path.display()).into());
+            }
+        }
+    }
+}
+
+/// Whether a pid names a live process. `kill(pid, 0)` probes existence
+/// without signalling; a negative result covers both "no such process"
+/// and "not ours".
+#[allow(unsafe_code)]
+fn pid_alive(pid: i32) -> bool {
+    // SAFETY: `pid` is a parsed positive integer and the signal is 0
+    // (probe-only); no memory is touched.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{acquire_db_lock, pid_alive};
+
+    fn scratch_db() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "wrkspc-node-lock-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ))
+    }
+
+    #[test]
+    fn live_owner_is_refused() {
+        let db = scratch_db();
+        let lock = acquire_db_lock(&db).expect("first acquire wins");
+        let error =
+            acquire_db_lock(&db).expect_err("a second node on the same database must be refused");
+        assert!(error.to_string().contains("another node"), "got: {error}");
+        std::fs::remove_file(lock).ok();
+    }
+
+    #[test]
+    fn stale_owner_is_replaced() {
+        let db = scratch_db();
+        let stale = std::path::PathBuf::from(format!("{}.lock", db.display()));
+        std::fs::write(&stale, b"999999").expect("stale pid lock");
+        let lock = acquire_db_lock(&db).expect("a stale lock must be replaced");
+        let pid = std::fs::read_to_string(&stale).expect("rewritten lock");
+        assert_eq!(pid.trim(), std::process::id().to_string());
+        std::fs::remove_file(lock).ok();
+    }
+
+    #[test]
+    fn pid_probe_rejects_impossible_pids() {
+        assert!(!pid_alive(999_999), "an impossible pid is not alive");
+        assert!(pid_alive(std::process::id() as i32), "our own pid is alive");
+    }
 }

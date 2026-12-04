@@ -266,6 +266,7 @@ async fn routing_summary(
     message_id: &str,
     delivered: &[String],
     execution_requested: bool,
+    hub_connected: bool,
 ) -> String {
     if delivered.is_empty() {
         return format!(
@@ -275,6 +276,13 @@ async fn routing_summary(
     }
     let mut summary = format!("{verb} {message_id}; delivered to {}", delivered.join(", "));
     if execution_requested {
+        if hub_connected {
+            // Hub mode creates no local execution intents: claiming
+            // that execution started would be false. The request rides
+            // to the hub, which gates and raises the delivery.
+            summary.push_str("; execution requested — the hub gates and raises the delivery");
+            return summary;
+        }
         let mut harness: Vec<String> = Vec::new();
         let mut other: Vec<String> = Vec::new();
         for peer in delivered {
@@ -323,6 +331,15 @@ impl McpServer {
     )]
     async fn post_message(&self, params: Parameters<PostMessageParams>) -> Result<String, String> {
         let Parameters(params) = params;
+        // A blank idempotency key would make every blank-key post a
+        // replay of the first: reject it loudly instead of conflating
+        // distinct posts behind one empty key.
+        if params.idempotency_key.trim().is_empty() {
+            return Err(
+                "idempotency_key must not be blank — give each post a unique key (retries reuse the same key)"
+                    .to_string(),
+            );
+        }
         // Deliveries are opt-in. A harness post names its recipients
         // explicitly; a post that names nobody is visible in the room and
         // wakes no one. Fan-out by default turns four agents in one room
@@ -368,6 +385,7 @@ impl McpServer {
             &message_id,
             &delivered,
             params.execution_requested,
+            self.hub_connected,
         )
         .await)
     }

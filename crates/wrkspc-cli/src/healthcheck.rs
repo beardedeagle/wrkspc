@@ -20,8 +20,13 @@ pub struct HealthcheckArgs {
     /// override is honored when the flag is omitted.
     #[arg(long)]
     pub token_file: Option<PathBuf>,
-    /// Per-probe timeout in seconds.
-    #[arg(long = "timeout", default_value_t = 3)]
+    /// Per-probe timeout in seconds. Zero is rejected at parse time: a
+    /// zero budget would report every healthy surface as unreachable.
+    #[arg(
+        long = "timeout",
+        default_value_t = 3,
+        value_parser = clap::value_parser!(u64).range(1..)
+    )]
     pub timeout_secs: u64,
 }
 

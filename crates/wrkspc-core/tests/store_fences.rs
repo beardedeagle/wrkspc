@@ -176,3 +176,41 @@ async fn member_checked_events_refuse_non_members() {
     let _ = std::fs::remove_file(path.with_extension("db-wal"));
     let _ = std::fs::remove_file(path.with_extension("db-shm"));
 }
+
+/// A fence for an unknown conversation or peer reports NotFound — not
+/// a bare foreign-key failure surfaced as an internal error.
+#[tokio::test]
+async fn fence_for_unknown_room_or_peer_is_not_found() {
+    let store = Store::open_in_memory("fence-unknown").await.unwrap();
+    store
+        .ensure_peer("codex", "codex", "harness")
+        .await
+        .unwrap();
+    let err = store
+        .set_fence(
+            "no-such-room",
+            "codex",
+            wrkspc_core::FenceKind::Pause,
+            "operator",
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, wrkspc_core::StoreError::NotFound { entity, .. } if entity == "conversation"),
+        "an unknown room must be NotFound: {err:?}"
+    );
+    let room = store.create_conversation(&["codex"]).await.unwrap();
+    let err = store
+        .set_fence(
+            &room,
+            "no-such-peer",
+            wrkspc_core::FenceKind::Pause,
+            "operator",
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, wrkspc_core::StoreError::NotFound { entity, .. } if entity == "peer"),
+        "an unknown peer must be NotFound: {err:?}"
+    );
+}

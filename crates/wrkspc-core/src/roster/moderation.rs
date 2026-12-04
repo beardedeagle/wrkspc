@@ -30,13 +30,21 @@ impl Store {
         // match — whatever the operator's casing — always means that
         // peer, and only when no peer carries the id does the target
         // resolve through alias/display name, which must be unique.
-        let by_id: Option<(String,)> =
-            sqlx::query_as("SELECT id FROM peers WHERE id = ? COLLATE NOCASE")
+        // Two peers whose ids differ only by case are ambiguous: the
+        // COLLATE NOCASE match must not pick an arbitrary one.
+        let by_id: Vec<(String,)> =
+            sqlx::query_as("SELECT id FROM peers WHERE id = ? COLLATE NOCASE ORDER BY id LIMIT 2")
                 .bind(target)
-                .fetch_optional(self.pool())
+                .fetch_all(self.pool())
                 .await?;
-        if let Some((id,)) = by_id {
-            return Ok(Some(id));
+        match by_id.len() {
+            0 => {}
+            1 => return Ok(Some(by_id[0].0.clone())),
+            _ => {
+                return Err(StoreError::AmbiguousPeerRef {
+                    reference: target.to_string(),
+                });
+            }
         }
         let by_alias_or_name: Vec<(String,)> = sqlx::query_as(
             "SELECT id FROM peers

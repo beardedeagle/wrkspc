@@ -496,7 +496,14 @@ impl Store {
         if current == state.as_str() {
             return Ok(()); // idempotent re-emission
         }
-        if current == "completed" || current == "failed" || current == "canceled" {
+        // Terminal states are immutable; unknown is likewise closed to
+        // this path — its outcome is undetermined and only the
+        // operator's explicit reconciliation may resolve it.
+        if current == "completed"
+            || current == "failed"
+            || current == "canceled"
+            || current == "unknown"
+        {
             return Err(StoreError::TerminalState {
                 attempt: attempt_id.to_string(),
                 state: current,

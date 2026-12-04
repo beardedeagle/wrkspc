@@ -93,6 +93,34 @@ fn unknown_flag_exits_nonzero_with_usage_on_stderr() {
     );
 }
 
+/// A blank `--host-id` would be assigned to the bindings by the
+/// team-mode cutover and stick there (the cutover never re-runs once
+/// the local marker host is gone) — parse time rejects it.
+#[test]
+fn blank_host_id_is_rejected_at_parse_time() {
+    use clap::Parser;
+    for value in ["", "   "] {
+        let error = wrkspc_cli::Cli::try_parse_from([
+            "wrkspc",
+            "node",
+            "run",
+            "--hub",
+            "https://hub.example:8443",
+            "--host-id",
+            value,
+            "--bindings",
+            "/tmp/wrkspc-test/bindings.toml",
+            "--db",
+            "/tmp/wrkspc-test/node.db",
+        ])
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("host id must not be empty"),
+            "the blank host id must be refused: {error}"
+        );
+    }
+}
+
 /// The process terminator prints errors through Display, not Debug: a
 /// failing command must exit 1 with a bare `Error: ` line on stderr —
 /// Debug rendering would quote the message into `Error: "…"` and

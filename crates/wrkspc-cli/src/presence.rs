@@ -63,6 +63,13 @@ pub async fn presence_upsert(
         Ok(host) => host,
         Err(response) => return response.into_response(),
     };
+    if body.peer_id.trim().is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "peer id must not be empty" })),
+        )
+            .into_response();
+    }
     if !wrkspc_core::is_presence_state(&body.state) {
         return (
             StatusCode::BAD_REQUEST,
@@ -326,6 +333,29 @@ mod tests {
             StatusCode::UNAUTHORIZED
         );
         assert!(store.roster_entry("codex").await.unwrap().is_none());
+    }
+
+    // A blank peer id would enroll an unaddressable roster row; it is
+    // refused at the trust boundary like an unknown state.
+    #[tokio::test]
+    async fn blank_peer_id_is_rejected() {
+        let store = Store::open_in_memory("presence-route-blank-peer")
+            .await
+            .unwrap();
+        let router = router_under_test(PresenceState::new(
+            store.clone(),
+            "https://hub.test".to_string(),
+            true,
+        ));
+        assert_eq!(
+            post_presence(&router, Some("node-test-1"), "", "connected").await,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            post_presence(&router, Some("node-test-1"), "   ", "connected").await,
+            StatusCode::BAD_REQUEST
+        );
+        assert!(store.roster_entry("").await.unwrap().is_none());
     }
 
     // A peer class outside the vocabulary is refused like an unknown

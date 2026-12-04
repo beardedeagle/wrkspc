@@ -206,7 +206,17 @@ impl Inner {
                 if let Some(task) = &session.http_task {
                     task.abort();
                 }
-                self.sessions.lock().await.remove(peer_id);
+                let mut sessions = self.sessions.lock().await;
+                // Compare-and-remove: a concurrent resolve may have
+                // replaced the dead session with a fresh one between
+                // the read above and this lock — removing
+                // unconditionally would evict the LIVE session.
+                if sessions
+                    .get(peer_id)
+                    .is_some_and(|current| Arc::ptr_eq(current, &session))
+                {
+                    sessions.remove(peer_id);
+                }
             } else {
                 return Some(session.binding.clone());
             }
@@ -230,8 +240,30 @@ impl Inner {
             .or_default()
             .clone();
         let _guard = spawn_lock.lock().await;
-        if let Some(session) = self.sessions.lock().await.get(peer_id).cloned() {
-            return Some(session.binding.clone());
+        // The cached clone is taken before the branch so the sessions
+        // mutex guard drops at this statement — the closed-arm below
+        // re-locks the same mutex for the eviction and would deadlock
+        // on the guard kept alive by an `if let` temporary.
+        let cached = self.sessions.lock().await.get(peer_id).cloned();
+        if let Some(session) = cached {
+            if session.is_closed() {
+                // The cached session died while this caller waited on
+                // the spawn lock: evict it and spawn fresh — promoting
+                // a dead binding would turn this lookup's prompt into
+                // an unknown attempt.
+                if let Some(task) = &session.http_task {
+                    task.abort();
+                }
+                let mut sessions = self.sessions.lock().await;
+                if sessions
+                    .get(peer_id)
+                    .is_some_and(|current| Arc::ptr_eq(current, &session))
+                {
+                    sessions.remove(peer_id);
+                }
+            } else {
+                return Some(session.binding.clone());
+            }
         }
         // The admission decision must be made AFTER the lock: the
         // previous holder may have failed while this lookup was queued

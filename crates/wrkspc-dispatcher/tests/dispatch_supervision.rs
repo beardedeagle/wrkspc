@@ -165,6 +165,134 @@ async fn nonresponsive_lookup_does_not_block_cancel_or_shutdown() {
     let _ = shutdown_tx.send(());
 }
 
+/// A lookup that times out must NOT convert the queued intent into an
+/// operator-blocked attempt: the intent stays queued, and the next
+/// sweep's lookup dispatches it normally once the adapter recovers.
+#[tokio::test]
+async fn lookup_timeout_leaves_the_intent_queued_for_retry() {
+    let store = Store::open_in_memory("lookup-timeout-retry").await.unwrap();
+    let (_conversation, _message_id) = common::seed_fixture(&store).await;
+
+    struct FirstHungProvider {
+        lookups: std::sync::atomic::AtomicUsize,
+        binding: Option<SessionBinding>,
+    }
+    impl SessionProvider for FirstHungProvider {
+        fn lookup(
+            &self,
+            _peer_id: &str,
+        ) -> Pin<Box<dyn Future<Output = Option<SessionBinding>> + Send + '_>> {
+            if self
+                .lookups
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                == 0
+            {
+                return Box::pin(std::future::pending());
+            }
+            let binding = self.binding.clone();
+            Box::pin(async move { binding })
+        }
+    }
+
+    let driver = common::FakeDriver::new(common::Mode::Respond(StopReason::EndTurn));
+    let provider: Arc<dyn SessionProvider> = Arc::new(FirstHungProvider {
+        lookups: std::sync::atomic::AtomicUsize::new(0),
+        binding: Some(SessionBinding {
+            peer_id: "agent".to_string(),
+            session_id: "sess-agent".to_string(),
+            driver: Arc::new(driver.clone()),
+        }),
+    });
+    let (dispatcher, _handle) = Dispatcher::new(store.clone(), provider, config());
+    let (shutdown_tx, shutdown_rx) = oneshot::channel();
+    tokio::spawn(async move {
+        dispatcher
+            .run(async move {
+                let _ = shutdown_rx.await;
+            })
+            .await
+            .expect("dispatcher run");
+    });
+
+    // Let the first lookup hit its deadline: the intent must stay
+    // queued — no unknown attempt may appear.
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert!(
+        store.unknown_attempts().await.unwrap().is_empty(),
+        "a timed-out lookup must not mark the intent unknown"
+    );
+
+    // The next sweep re-runs the lookup, finds the binding, and
+    // dispatches the still-queued intent.
+    driver.wait_for_prompt().await;
+    let _ = shutdown_tx.send(());
+}
+
+/// A PERMANENTLY nonresponsive adapter must not retry silently
+/// forever: after the consecutive-timeout budget the intent degrades
+/// into a visible unknown attempt carrying the nonresponsive reason.
+#[tokio::test]
+async fn repeated_lookup_timeouts_degrade_to_unknown() {
+    let store = Store::open_in_memory("lookup-timeout-degrade")
+        .await
+        .unwrap();
+    let (conversation, message_id) = common::seed_fixture(&store).await;
+
+    struct HungProvider;
+    impl SessionProvider for HungProvider {
+        fn lookup(
+            &self,
+            _peer_id: &str,
+        ) -> Pin<Box<dyn Future<Output = Option<SessionBinding>> + Send + '_>> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    let (dispatcher, _handle) = Dispatcher::new(store.clone(), Arc::new(HungProvider), config());
+    let (shutdown_tx, shutdown_rx) = oneshot::channel();
+    tokio::spawn(async move {
+        dispatcher
+            .run(async move {
+                let _ = shutdown_rx.await;
+            })
+            .await
+            .expect("dispatcher run");
+    });
+
+    // Three consecutive deadlines (~300ms each at this config) and the
+    // attempt must surface — the earlier sweeps keep it queued.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let mut degraded = None;
+    while degraded.is_none() {
+        let unknown = store.unknown_attempts().await.unwrap();
+        degraded = unknown
+            .into_iter()
+            .find(|attempt| attempt.message_id == message_id);
+        if degraded.is_none() {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the hung lookup must degrade into an unknown attempt"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+    let reason = degraded.and_then(|attempt| attempt.stop_reason);
+    assert!(
+        reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("nonresponsive")),
+        "the degraded attempt must carry the nonresponsive reason, got: {reason:?}"
+    );
+    let events = store.events_since(&conversation, 0, 100).await.unwrap();
+    assert!(
+        events.iter().any(
+            |e| e.kind == "dispatch.unknown" && e.payload.to_string().contains("nonresponsive")
+        ),
+        "the degradation must be visible in the feed"
+    );
+    let _ = shutdown_tx.send(());
+}
+
 /// A drive task that panics reconciles its attempt as unknown —
 /// the session is freed by the guard, but the attempt is blocked until
 /// the operator decides, and the failure is visible in the feed.

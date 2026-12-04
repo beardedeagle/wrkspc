@@ -450,6 +450,38 @@ fn failed_uninstall_write_preserves_instructions() {
     std::fs::set_permissions(home.join(".codex"), std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
+/// An UNREADABLE pointer file aborts the uninstall BEFORE the skill
+/// copy is deleted: the validation runs up front, so a half-uninstall
+/// (skill gone, pointer left behind) cannot persist.
+/// Unix-only: the failure is induced with POSIX file modes.
+#[cfg(unix)]
+#[test]
+fn unreadable_pointer_aborts_uninstall_with_the_skill_intact() {
+    let home = temp_home("unreadable-pointer-uninstall");
+    std::fs::create_dir_all(home.join(".codex")).unwrap();
+    std::fs::write(home.join(".codex/AGENTS.md"), "# My notes\n").unwrap();
+    skill::install(&home, entry("codex")).unwrap();
+
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(
+        home.join(".codex/AGENTS.md"),
+        std::fs::Permissions::from_mode(0o000),
+    )
+    .unwrap();
+    let error = skill::uninstall(&home, entry("codex")).unwrap_err();
+    assert!(error.to_string().contains("cannot read"), "got: {error}");
+    assert!(
+        home.join(".codex/skills/wrkspc/SKILL.md").exists(),
+        "the skill copy must survive a refused uninstall"
+    );
+
+    std::fs::set_permissions(
+        home.join(".codex/AGENTS.md"),
+        std::fs::Permissions::from_mode(0o644),
+    )
+    .unwrap();
+}
+
 /// A REFUSED install must not create anything outside
 /// home. With .claude symlinked to an external directory that lacks
 /// skills/wrkspc, the install is refused on the pre-create containment

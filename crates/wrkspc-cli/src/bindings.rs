@@ -59,9 +59,10 @@ impl BindingsFile {
         let bindings: BindingsFile = toml::from_str(&text)?;
         // Validate before anything is wired: empty identifiers or
         // commands create junk rows that fail confusingly later, and a
-        // duplicate peer_id silently collapses in the registry's
-        // config map — both are operator mistakes the file itself
-        // should refuse.
+        // duplicate peer_id (case-insensitively — peer matching is
+        // case-insensitive across the hub surface) silently collapses
+        // in the registry's config map — both are operator mistakes
+        // the file itself should refuse.
         let mut seen = std::collections::HashSet::new();
         for binding in &bindings.binding {
             if binding.peer_id.trim().is_empty() {
@@ -81,7 +82,7 @@ impl BindingsFile {
                 )
                 .into());
             }
-            if !seen.insert(&binding.peer_id) {
+            if !seen.insert(binding.peer_id.to_lowercase()) {
                 return Err(format!("duplicate binding peer_id `{}`", binding.peer_id).into());
             }
         }
@@ -166,6 +167,35 @@ model = "gemini-3.6-flash-medium"
         assert_eq!(
             bindings.binding[1].model.as_deref(),
             Some("gemini-3.6-flash-medium")
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn duplicate_bindings_refused_case_insensitively() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("wrkspc-bindings-case-{}.toml", std::process::id()));
+        std::fs::write(
+            &path,
+            r#"
+[[binding]]
+peer_id = "Codex"
+harness = "codex-acp"
+cwd = "/tmp/project"
+command = "codex-acp"
+
+[[binding]]
+peer_id = "codex"
+harness = "codex-acp"
+cwd = "/tmp/project"
+command = "codex-acp"
+"#,
+        )
+        .expect("write");
+        let error = BindingsFile::load(&path).unwrap_err();
+        assert!(
+            error.to_string().contains("duplicate binding peer_id"),
+            "a case-only duplicate must be refused: {error}"
         );
         let _ = std::fs::remove_file(&path);
     }

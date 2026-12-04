@@ -133,6 +133,11 @@ struct DispatchState {
     /// and a stale task's timeout can mark an attempt unknown that
     /// another drive is actively executing.
     lookup_pending: HashSet<String>,
+    /// Consecutive lookup timeouts per intent (same key shape as
+    /// [`lookup_pending`](DispatchState::lookup_pending)): the streak
+    /// gates the degradation into a visible unknown attempt, and any
+    /// completed lookup clears it.
+    lookup_timeouts: HashMap<String, u32>,
     /// Cancellations durably recorded for attempts not yet registered
     /// as in-flight (the claim-to-registration window): the drive
     /// consumes its entry and refuses to send.
@@ -325,7 +330,12 @@ impl Dispatcher {
             self.store
                 .mark_unknown(&open.attempt_id, "dispatcher restart during attempt")
                 .await?;
-            self.store
+            // The visible feed event is best-effort: a failure here
+            // must not abort the sweep — the remaining open attempts
+            // still need their unknown transition, and dispatch must
+            // not resume while any open attempt is unreconciled.
+            if let Err(error) = self
+                .store
                 .append_event(
                     &open.conversation_id,
                     "dispatch.unknown",
@@ -334,7 +344,14 @@ impl Dispatcher {
                         "reason": "dispatcher restart during attempt",
                     }),
                 )
-                .await?;
+                .await
+            {
+                tracing::warn!(
+                    %error,
+                    attempt_id = %open.attempt_id,
+                    "restart reconciliation event write failed",
+                );
+            }
             tracing::warn!(
                 attempt_id = %open.attempt_id,
                 intent_id = %open.intent_id,
@@ -537,6 +554,13 @@ impl Dispatcher {
 /// Claims and drives one intent: deadline-bounded lookup → busy gate →
 /// claim → drive. Returns the attempt id so the run loop can attribute
 /// a panicked task.
+///
+/// Consecutive lookup timeouts before a queued intent degrades into a
+/// visible unknown attempt: three deadlines ride out any adapter cold
+/// start (~135s at the 45s default) while a permanently hung adapter
+/// still surfaces for the operator instead of retrying silently.
+const LOOKUP_TIMEOUTS_BEFORE_UNKNOWN: u32 = 3;
+
 async fn claim_and_drive(
     store: Store,
     provider: Arc<dyn SessionProvider>,
@@ -577,13 +601,32 @@ async fn claim_and_drive(
         }
         Ok(None) => None,
         Err(_) => {
-            let reason = "session lookup timed out (adapter nonresponsive)";
-            // Fresh-only claim: a timed-out lookup must never mark an
-            // attempt unknown that ANOTHER drive claimed and is
-            // actively executing. With the per-intent reservation only
-            // one lookup runs at a time, but a stale sweep could still
-            // race a concurrent claim; None means someone else owns it
-            // and we leave it alone.
+            // A timed-out lookup retries while the adapter may just be
+            // slow (a cold start): the intent stays queued for the
+            // next sweep. But a PERMANENTLY nonresponsive adapter must
+            // surface instead of retrying silently forever — after
+            // LOOKUP_TIMEOUTS_BEFORE_UNKNOWN consecutive timeouts the
+            // intent is claimed fresh-only (a concurrent drive's
+            // attempt is never touched) and marked unknown.
+            let key = format!("{}/{}", intent.message_id, intent.recipient_id);
+            let consecutive = {
+                let mut state_guard = lock_state(&state);
+                let count = state_guard.lookup_timeouts.entry(key.clone()).or_insert(0);
+                *count += 1;
+                *count
+            };
+            if consecutive < LOOKUP_TIMEOUTS_BEFORE_UNKNOWN {
+                tracing::warn!(
+                    recipient_id = %intent.recipient_id,
+                    message_id = %intent.message_id,
+                    consecutive,
+                    "session lookup timed out; the intent stays queued for the next sweep"
+                );
+                return ok(key);
+            }
+            let reason = format!(
+                "session lookup timed out {consecutive} consecutive sweeps (adapter nonresponsive)"
+            );
             let claimed = match store
                 .claim_intent_if_unclaimed(&intent.message_id, &intent.recipient_id)
                 .await
@@ -594,16 +637,22 @@ async fn claim_and_drive(
                         %error,
                         message_id = %intent.message_id,
                         recipient_id = %intent.recipient_id,
-                        "claim failed after lookup timeout",
+                        "claim failed after repeated lookup timeouts",
                     );
-                    return ok(format!("{}/{}", intent.message_id, intent.recipient_id));
+                    return ok(key);
                 }
             };
             let Some(attempt_id) = claimed else {
-                return ok(format!("{}/{}", intent.message_id, intent.recipient_id));
+                // Someone else owns the intent now: the stall is over
+                // from this intent's point of view.
+                let mut state_guard = lock_state(&state);
+                state_guard.lookup_timeouts.remove(&key);
+                return ok(key);
             };
-            if let Err(error) = store.mark_unknown(&attempt_id, reason).await {
-                tracing::warn!(%error, %attempt_id, "unknown write after lookup timeout failed");
+            if let Err(error) = store.mark_unknown(&attempt_id, &reason).await {
+                tracing::warn!(
+                    %error, %attempt_id, "unknown write after repeated lookup timeouts failed"
+                );
             }
             let _ = store
                 .append_event(
@@ -612,9 +661,19 @@ async fn claim_and_drive(
                     &json!({ "attempt_id": attempt_id, "reason": reason }),
                 )
                 .await;
+            let mut state_guard = lock_state(&state);
+            state_guard.lookup_timeouts.remove(&key);
             return ok(attempt_id);
         }
     };
+    // Any COMPLETED lookup — the adapter answered — clears the
+    // consecutive-timeout streak for this intent.
+    {
+        let mut state_guard = lock_state(&state);
+        state_guard
+            .lookup_timeouts
+            .remove(&format!("{}/{}", intent.message_id, intent.recipient_id));
+    }
     let busy_peer = {
         let mut state_guard = lock_state(&state);
         match binding {
@@ -661,9 +720,14 @@ async fn claim_and_drive(
     {
         Ok(attempt_id) => attempt_id,
         Err(error) => {
-            // Release the busy slot; the intent was not claimed.
-            let mut state_guard = lock_state(&state);
-            state_guard.busy_peers.remove(&intent.recipient_id);
+            // Release the busy slot only when this task took it: the
+            // no-binding path never inserted one, and removing the
+            // recipient anyway could strip the slot a concurrent drive
+            // for the same peer holds.
+            if busy_peer.is_some() {
+                let mut state_guard = lock_state(&state);
+                state_guard.busy_peers.remove(&intent.recipient_id);
+            }
             match error {
                 StoreError::BlockedByFence { .. }
                 | StoreError::BlockedByUnknown { .. }
@@ -676,8 +740,12 @@ async fn claim_and_drive(
     {
         let mut state_guard = lock_state(&state);
         if !state_guard.active.insert(claim.clone()) {
-            // Already being driven: release the busy slot taken above.
-            state_guard.busy_peers.remove(&intent.recipient_id);
+            // Already being driven: release the busy slot taken above —
+            // only when this task took it (a no-binding lookup never
+            // inserted one).
+            if busy_peer.is_some() {
+                state_guard.busy_peers.remove(&intent.recipient_id);
+            }
             return ok(claim);
         }
     }

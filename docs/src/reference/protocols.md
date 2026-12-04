@@ -45,9 +45,9 @@ traffic.
 
 | Surface | Rust SDK | Protocol or transport |
 |---------|----------|-----------------------|
-| ACP | `agent-client-protocol 5.1.0` | Stable ACP v1 over stdio |
-| MCP | `rmcp 3.9.0` | Stdio and Streamable HTTP |
-| A2A | `a2a-lf 0.4.2`, server `0.5.3`, client `0.2.9` | A2A v1.0 over HTTP/TLS |
+| ACP | `agent-client-protocol 5.6.1` | Stable ACP v1 over stdio |
+| MCP | `rmcp 3.12.0` | Stdio and Streamable HTTP |
+| A2A | `a2a-lf 0.4.3`, server `0.5.3`, client `0.2.9` | A2A v1.0 over HTTP/TLS |
 
 Storage uses SQLx 0.9.0 at upstream revision
 `10462fa4414c6c7f1ed1d39bb31678e3b726878c`, with

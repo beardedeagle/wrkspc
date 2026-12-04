@@ -179,8 +179,18 @@ pub(crate) async fn patch_peer(
             }
         }
     }
+    // The patch is the operator's restore path too: banning or
+    // restoring clears a soft-forget and re-materializes the roster
+    // row, and an enrolled peer whose first presence report has not
+    // arrived yet still has no roster row. The response therefore
+    // reflects the roster entry when it exists and the durable peer id
+    // otherwise — never a bare 200 with a null body.
     let entry = state.store.roster_entry(&id).await.map_err(store_error)?;
-    Ok(Json(json!(entry)))
+    let body = match entry {
+        Some(entry) => serde_json::to_value(&entry).unwrap_or_else(|_| json!({})),
+        None => json!({ "peer_id": id }),
+    };
+    Ok(Json(body))
 }
 
 /// `DELETE /api/peers/{id}` — forget a peer: the cohort entry

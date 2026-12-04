@@ -34,12 +34,14 @@ pub struct StatusArgs {
     /// CA PEM to trust when probing an https hub.
     #[arg(long)]
     pub tls_ca: Option<PathBuf>,
-    /// Per-probe timeout in seconds. The default is generous on
-    /// purpose: refused connections return instantly, so the budget
-    /// only matters when a dial hangs — a cold mTLS handshake or a
-    /// firewall prompt — where a short window would report a healthy
-    /// surface as unreachable.
-    #[arg(long = "timeout", default_value_t = 10)]
+    /// Per-probe timeout in seconds. Zero is rejected at parse time:
+    /// the budget only matters on hung dials, and a zero budget would
+    /// report every healthy surface as unreachable.
+    #[arg(
+        long = "timeout",
+        default_value_t = 10,
+        value_parser = clap::value_parser!(u64).range(1..)
+    )]
     pub timeout_secs: u64,
 }
 
@@ -76,19 +78,28 @@ fn default_node_dir() -> Option<PathBuf> {
 /// argument list (the launchd plist's `ProgramArguments`, or anything
 /// shaped like them). Unknown flags are ignored; the last occurrence
 /// of a known flag wins, matching how the process itself parsed them.
+/// Both `--db /path` and `--db=/path` forms are read.
 fn flags_from_argv(argv: &[String]) -> Resolved {
     let mut resolved = Resolved::default();
     let mut index = 0;
     while index < argv.len() {
-        let Some(value) = argv.get(index + 1) else {
-            break;
+        let arg = &argv[index];
+        let (flag, inline_value) = match arg.split_once('=') {
+            Some((flag, value)) if flag.starts_with("--") && !value.is_empty() => {
+                (flag, Some(value))
+            }
+            _ => (arg.as_str(), None),
         };
-        match argv[index].as_str() {
-            "--db" => resolved.db = Some(PathBuf::from(value)),
-            "--bindings" => resolved.bindings = Some(PathBuf::from(value)),
-            "--ui" => resolved.ui = value.clone(),
-            "--hub" => resolved.hub = Some(value.clone()),
-            "--tls-ca" => resolved.tls_ca = Some(PathBuf::from(value)),
+        let value = match inline_value {
+            Some(value) => Some(value.to_string()),
+            None => argv.get(index + 1).cloned(),
+        };
+        match flag {
+            "--db" => resolved.db = value.map(PathBuf::from),
+            "--bindings" => resolved.bindings = value.map(PathBuf::from),
+            "--ui" => resolved.ui = value.unwrap_or_default(),
+            "--hub" => resolved.hub = value,
+            "--tls-ca" => resolved.tls_ca = value.map(PathBuf::from),
             _ => {}
         }
         index += 1;
@@ -160,12 +171,14 @@ fn plist_program_arguments(text: &str) -> Option<Vec<String>> {
 }
 
 /// Merges the three resolution layers, most specific first: explicit
-/// flags, the launchd job's arguments, the launcher convention.
+/// flags, the launchd job's arguments, the launcher convention. HOME is
+/// only required when a default that depends on it is actually needed:
+/// fully explicit flags work on hosts without HOME set.
 fn resolve(args: &StatusArgs) -> Result<Resolved, String> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or("HOME is not set; pass --db, --bindings and --ui explicitly")?;
-    let mut resolved = launchd_node_argv(&home)
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut resolved = home
+        .as_deref()
+        .and_then(launchd_node_argv)
         .as_deref()
         .map(flags_from_argv)
         .unwrap_or_default();
@@ -192,6 +205,12 @@ fn resolve(args: &StatusArgs) -> Result<Resolved, String> {
     }
     if resolved.bindings.is_none() {
         resolved.bindings = default_node_dir().map(|dir| dir.join("bindings.toml"));
+    }
+    if resolved.db.is_none() || resolved.bindings.is_none() {
+        return Err(
+            "HOME is not set and no launchd job provides --db/--bindings; pass them explicitly"
+                .to_string(),
+        );
     }
     Ok(resolved)
 }
@@ -263,11 +282,13 @@ fn bindings_block(path: &Path, bindings: Option<&crate::bindings::BindingsFile>)
 
 /// The exact connect command for a harness session started outside
 /// wrkspc's control, with the database path this machine's node uses.
+/// The database path is shell-quoted only when it needs it, so the
+/// common flat path prints unchanged.
 fn connect_line(resolved: &Resolved, bindings: Option<&crate::bindings::BindingsFile>) -> String {
     let db = resolved
         .db
         .as_deref()
-        .map(|path| path.display().to_string())
+        .map(|path| shell_quote(&path.display().to_string()))
         .unwrap_or_else(|| "<node db>".to_string());
     let hub_flag = if resolved.hub.is_some() {
         " --hub-connected"
@@ -288,6 +309,19 @@ fn connect_line(resolved: &Resolved, bindings: Option<&crate::bindings::Bindings
         None => String::new(),
     };
     format!("wrkspc mcp-bridge --db {db} --peer <fresh peer id>{hub_flag}{fresh}")
+}
+
+/// Quotes `value` for POSIX shell use when it contains characters a
+/// shell would split or expand; otherwise returns it unchanged.
+fn shell_quote(value: &str) -> String {
+    let safe = value
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | ':' | '@' | '='));
+    if safe {
+        value.to_string()
+    } else {
+        format!("'{}'", value.replace('\'', "'\\''"))
+    }
 }
 
 /// Runs the report: resolves the configuration, probes, reads the
@@ -390,6 +424,43 @@ mod tests {
         assert_eq!(
             resolved.tls_ca.as_deref(),
             Some(Path::new("/ca/server-ca.pem"))
+        );
+    }
+
+    #[test]
+    fn flags_from_argv_reads_the_equals_form() {
+        let argv: Vec<String> = [
+            "wrkspc",
+            "node",
+            "run",
+            "--db=/data/one.db",
+            "--bindings=/data/bindings.toml",
+            "--ui=127.0.0.1:8083",
+            "--hub=https://hub.example:8443",
+        ]
+        .iter()
+        .map(|value| value.to_string())
+        .collect();
+        let resolved = flags_from_argv(&argv);
+        assert_eq!(resolved.db.as_deref(), Some(Path::new("/data/one.db")));
+        assert_eq!(
+            resolved.bindings.as_deref(),
+            Some(Path::new("/data/bindings.toml"))
+        );
+        assert_eq!(resolved.ui, "127.0.0.1:8083");
+        assert_eq!(resolved.hub.as_deref(), Some("https://hub.example:8443"));
+    }
+
+    #[test]
+    fn shell_quote_quotes_only_unsafe_paths() {
+        assert_eq!(shell_quote("/data/node.db"), "/data/node.db");
+        assert_eq!(
+            shell_quote("/data/my node/node.db"),
+            "'/data/my node/node.db'"
+        );
+        assert_eq!(
+            shell_quote("/data/it's/node.db"),
+            "'/data/it'\\''s/node.db'"
         );
     }
 

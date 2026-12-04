@@ -93,8 +93,14 @@ sh .github/scripts/sbom-tools.sh "$temporary/tools"
 
 "$temporary/tools/cargo-sbom" --output-format cyclone_dx_json_1_6 > "$temporary/cargo.cyclonedx.json"
 "$temporary/tools/cargo-sbom" --output-format spdx_json_2_3 > "$temporary/cargo.spdx.json"
-for child in $(docker buildx imagetools inspect "${image}:v${version}" \
-    --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}}@{{.Digest}}{{println}}{{end}}'); do
+# The per-platform loop must never be hollow: an inspect failure or an
+# empty child list would otherwise exit 0 after zero BOMs were made
+# and still print the full attestation claim below.
+children="$(docker buildx imagetools inspect "${image}:v${version}" \
+    --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}}@{{.Digest}}{{println}}{{end}}')" \
+    || fail 'cannot inspect the published manifest list'
+[ -n "$children" ] || fail 'manifest list inspection returned no platform children'
+for child in $children; do
     platform="${child%@*}"
     child_digest="${child#*@}"
     docker pull --platform "$platform" "${image}@${child_digest}" >/dev/null

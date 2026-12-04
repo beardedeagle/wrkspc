@@ -861,24 +861,22 @@ async fn stage_guidance(
     {
         Ok(guidance) => guidance,
         Err(error) => {
+            // A guidance claim failure is a transient store conflict,
+            // not evidence the turn failed: terminal Failed would block
+            // the recipient on a database blip. Unknown keeps the
+            // attempt visible and operator-reconcilable.
             store
-                .mark_terminal(
-                    attempt_id,
-                    wrkspc_core::AttemptState::Failed,
-                    Some("guidance claim failed"),
-                    None,
-                )
+                .mark_unknown(attempt_id, &format!("guidance claim failed: {error}"))
                 .await
-                .map_err(|e| format!("terminal attempt write failed: {e}"))?;
+                .map_err(|e| format!("unknown attempt write failed: {e}"))?;
             append_feed_event(
                 store,
                 &intent.conversation_id,
-                "dispatch.failed",
+                "dispatch.unknown",
                 attempt_id,
                 &json!({
                     "attempt_id": attempt_id,
-                    "reason": "guidance claim failed",
-                    "error": error.to_string(),
+                    "reason": format!("guidance claim failed: {error}"),
                 }),
             )
             .await;

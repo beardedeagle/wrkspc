@@ -110,6 +110,24 @@ pub fn uninstall(
     let mut removed_anything = false;
 
     let path = skill_path(home, entry);
+    // Validate BEFORE deleting: the pointer file is read and its
+    // section computed up front, so an unreadable or malformed pointer
+    // aborts while the skill copy is still intact — a half-uninstall
+    // (skill gone, pointer left behind) must not persist.
+    let pointer_plan = match pointer_file(home, entry).filter(|path| path.exists()) {
+        Some(instructions) => {
+            let current = read_or_default(&instructions).map_err(|error| {
+                format!(
+                    "cannot read {} before uninstall: {error}",
+                    instructions.display()
+                )
+            })?;
+            let (updated, removed) = without_section(&current)?;
+            Some((instructions, updated, removed))
+        }
+        None => None,
+    };
+
     if path.exists() {
         // Deleting goes through the same link/root policy (CU-04): a
         // symlinked leaf or an escaping parent is refused, never
@@ -127,19 +145,10 @@ pub fn uninstall(
         );
     }
 
-    if let Some(instructions) = pointer_file(home, entry).filter(|path| path.exists()) {
-        let current = read_or_default(&instructions).map_err(|error| {
-            format!(
-                "cannot read {} before uninstall: {error}",
-                instructions.display()
-            )
-        })?;
-        let (updated, removed) = without_section(&current)?;
-        if removed {
-            ensure_safe_target(home, &instructions)?;
-            replace_file_atomically(&instructions, &updated)?;
-            removed_anything = true;
-        }
+    if let Some((instructions, updated, true)) = pointer_plan {
+        ensure_safe_target(home, &instructions)?;
+        replace_file_atomically(&instructions, &updated)?;
+        removed_anything = true;
     }
 
     Ok(if removed_anything {

@@ -30,24 +30,32 @@ fn regexes() -> &'static Regexes {
         // end-of-string so the partial key material never renders.
         pem_truncated: regex::Regex::new(r"(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*$")
             .expect("static regex compiles"),
-        bearer: regex::Regex::new(r"(?i)\b(bearer)\s+[a-z0-9._~+/=-]{8,}")
+        // Bearer tokens, with or without a colon after the scheme:
+        // both `Bearer abc…` and `Bearer: abc…` render in the wild.
+        bearer: regex::Regex::new(r"(?i)\b(bearer)\s*:?\s+[a-z0-9._~+/=-]{8,}")
             .expect("static regex compiles"),
-        // Key=value secrets. Quote-aware on both sides of the separator
-        // Single- AND double-quoted values mask, escaped
-        // quotes inside a double-quoted value do not terminate it
-        // early, and an unquoted value stops at the same delimiters as
-        // before.
+        // Key=value secrets. The leading boundary treats `_` as a
+        // separator (a non-alphanumeric character class), so
+        // underscore-joined keys (`client_secret`, `my_secret`) match
+        // where `\b` could not. Quote-aware on both sides of the
+        // separator; single- AND double-quoted values mask; escaped
+        // quotes inside either quote style do not terminate the mask
+        // early; hash-rocket (`=>`) assignments mask like `=`; and an
+        // unquoted value stops at the same delimiters as before.
         secret_assign: regex::Regex::new(
-            r#"(?i)\b(api[_-]?key|access[_-]?token|secret|password)"?\s*[:=]\s*("[^"\\]*(?:\\.[^"\\]*)*"|'[^']*'|[^\s,;}\]"']+)"#,
+            r#"(?i)([^a-z0-9]|^)(api[_-]?key|access[_-]?token|secret|password)["']?\s*(?:=>|[:=])\s*("[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'|[^\s,;}\]"']+)"#,
         )
         .expect("static regex compiles"),
         // API keys carry hyphens and underscores inside the key material
         // (`sk-proj-...`); an alphabet without them stops at the first
         // separator and leaves the suffix exposed. Providers use several
-        // prefixes: sk-/sk_ (Stripe), AKIA (AWS), ghp_ (GitHub), and
-        // xox[bpas]- (Slack) — the alternation covers them all.
+        // prefixes: sk-/sk_ (Stripe), AKIA/ASIA (AWS), ghp_/github_pat_
+        // (GitHub; fine-grained PATs carry another underscore between the
+        // 22-alnum id and the 59-alnum secret — the body class includes
+        // it so the whole token masks), and xox[bpasce]- (Slack) — the
+        // alternation covers them all.
         api_key: regex::Regex::new(
-            r"(?i)\b(?:sk[-_][a-z0-9_-]{8,}|AKIA[0-9A-Z]{16}|ghp_[a-z0-9]{8,}|xox[bpas]-[a-z0-9-]{8,})",
+            r"(?i)\b(?:sk[-_][a-z0-9_-]{8,}|(?:AKIA|ASIA)[0-9A-Z]{16}|ghp_[a-z0-9]{8,}|github_pat_[a-z0-9_]{8,}|xox[bpasce]-[a-z0-9-]{8,})",
         )
         .expect("static regex compiles"),
     })
@@ -76,7 +84,7 @@ pub fn redact(text: &str) -> String {
     let redacted = regexes.bearer.replace_all(&redacted, "$1 [REDACTED]");
     let redacted = regexes
         .secret_assign
-        .replace_all(&redacted, "$1: [REDACTED]");
+        .replace_all(&redacted, "$1$2: [REDACTED]");
     regexes
         .api_key
         .replace_all(&redacted, "[REDACTED key]")
@@ -93,7 +101,10 @@ pub fn redact(text: &str) -> String {
 fn is_sensitive_key(key: &str) -> bool {
     static KEY: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     KEY.get_or_init(|| {
-        regex::Regex::new(r"(?i)^(api[_-]?key|access[_-]?token|secret|password)$")
+        // Underscore-joined key names (`client_secret`, `my_password`)
+        // name credentials too; anchors on the bare word would miss
+        // them.
+        regex::Regex::new(r"(?i)(?:^|_)(api[_-]?key|access[_-]?token|secret|password)(?:_|$)")
             .expect("static regex compiles")
     })
     .is_match(key)
@@ -291,9 +302,133 @@ mod tests {
         let serialized = serde_json::to_string(&out).expect("still valid JSON");
         assert!(
             !serialized.contains("abcdef1234567890"),
-            "got: {serialized}"
+            "expected the json secret to be masked"
         );
         assert_eq!(out["num"], 7);
         assert_eq!(out["flag"], true);
+    }
+
+    #[test]
+    fn masks_underscore_joined_secret_keys() {
+        // A word boundary cannot see `_`, so underscore-joined key
+        // names must still mask.
+        let out = redact("client_secret=sup3rsecret1 my_secret=another1");
+        assert!(
+            out.contains("client_secret: [REDACTED]"),
+            "expected client_secret to mask"
+        );
+        assert!(
+            out.contains("my_secret: [REDACTED]"),
+            "expected my_secret to mask"
+        );
+        assert!(
+            !out.contains("sup3rsecret1"),
+            "expected the client_secret value to be masked"
+        );
+        assert!(
+            !out.contains("another1"),
+            "expected the my_secret value to be masked"
+        );
+    }
+
+    #[test]
+    fn masks_hash_rocket_assignments() {
+        // Hash-rocket style assignments mask like `=`.
+        let out = redact("config password => hunter2 done");
+        assert!(
+            out.contains("password: [REDACTED]"),
+            "expected the hash-rocket assignment to mask"
+        );
+        assert!(
+            !out.contains("hunter2"),
+            "expected the hash-rocket value to be masked"
+        );
+    }
+
+    #[test]
+    fn masks_extended_provider_prefixes() {
+        // AWS session keys, GitHub fine-grained PATs, and Slack
+        // client/enterprise tokens fall outside the original prefix
+        // set but are the same key-material shape.
+        for secret in [
+            concat!("AS", "IA1234567890ABCDEF"),
+            concat!("github_", "pat_abcdefgh123456"),
+            concat!(
+                "github_pat_",
+                "ABCDEFGHIJKLMNOPQRSTUV",
+                "_",
+                // 31 + 28 alphanumerics: the full 59-char secret leg.
+                "0123456789012345678901234567890",
+                "1234567890123456789012345678"
+            ),
+            concat!("xo", "xc-1234567890-example"),
+            concat!("xo", "xe-1234567890-example"),
+        ] {
+            let out = redact(&format!("leak: {secret}"));
+            assert!(!out.contains(secret), "secret shape leaked");
+            assert!(out.contains("[REDACTED key]"));
+        }
+    }
+
+    #[test]
+    fn masks_bearer_colon_form() {
+        // The scheme may carry a colon: `Bearer: abc…`.
+        let out = redact("Authorization: Bearer: eyJhbG...abc");
+        assert!(
+            out.contains("Bearer [REDACTED]"),
+            "expected the bearer credential to mask"
+        );
+        assert!(
+            !out.contains("eyJhbG"),
+            "expected the bearer value to be masked"
+        );
+    }
+
+    #[test]
+    fn masks_escaped_single_quotes() {
+        // An escaped quote inside a single-quoted value must not
+        // terminate the mask early.
+        let out = redact("password='hunter\\'2'");
+        assert!(
+            out.contains("password: [REDACTED]"),
+            "expected the escaped-quote value to mask"
+        );
+        assert!(
+            !out.contains("hunter"),
+            "expected the escaped-quote secret to be masked"
+        );
+    }
+
+    #[test]
+    fn masks_single_quoted_keys() {
+        // A single-quoted key between the boundary and the separator
+        // must still mask.
+        let out = redact("'password': 'hunter2'");
+        assert!(
+            out.contains("password: [REDACTED]"),
+            "expected the single-quoted key to mask"
+        );
+        assert!(
+            !out.contains("hunter2"),
+            "expected the single-quoted value to be masked"
+        );
+    }
+
+    #[test]
+    fn sensitive_keys_match_underscore_joined_names() {
+        // `client_secret` names a credential-bearing field; its value
+        // must mask like a bare `secret` key does.
+        let value = serde_json::json!({
+            "kind": "tool.invoked",
+            "args": { "client_secret": "sup3rsecret1", "name": "keep" },
+        });
+        let out = redact_value(&value);
+        assert_eq!(out["args"]["client_secret"], "[REDACTED]");
+        assert_eq!(out["args"]["name"], "keep");
+        let serialized = serde_json::to_string(&out).unwrap();
+        assert!(
+            !serialized.contains("sup3rsecret1"),
+            "expected the json secret to be masked"
+        );
     }
 }
