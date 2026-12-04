@@ -271,14 +271,12 @@ no-user-paths:
     # (see the header export): the audit examines the artifact these
     # flags produce, never a stale binary left by an ad-hoc build.
     cargo +{{ toolchain }} build --locked --release -p wrkspc-cli --bin wrkspc
-    # The binary's real artifact path: a user-supplied CARGO_TARGET_DIR
-    # must not leave this recipe scanning a stale default location.
-    profile_dir="release"
-    if [ -n "${CARGO_TARGET_DIR:-}" ]; then
-        binary="$CARGO_TARGET_DIR/$profile_dir/wrkspc"
-    else
-        binary="target/$profile_dir/wrkspc"
-    fi
+    # The binary's real artifact path, as cargo resolves it: both
+    # CARGO_TARGET_DIR and a [build] target-dir config redirect it,
+    # and scanning the default location would certify a stale binary
+    # the recipe never built.
+    target_dir="$(cargo +{{ toolchain }} metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
+    binary="$target_dir/release/wrkspc"
     if [ ! -f "$binary" ]; then
         echo "no-user-paths FAILED: artifact not found at $binary (is the profile set correctly?)"
         exit 1
@@ -429,7 +427,10 @@ build-matrix level target="native":
 deploy-node $host="":
     #!/usr/bin/env bash
     set -euo pipefail
-    binary=target/release/wrkspc
+    # The real artifact path, as cargo resolves it: a redirected target
+    # dir must not leave this recipe deploying a stale default binary.
+    target_dir="$(cargo +{{ toolchain }} metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
+    binary="$target_dir/release/wrkspc"
     # Keychain grants follow the signature; changing this re-prompts.
     sign_id=io.beardedeagle.wrkspc
     # The launchd job label, on nodes that launchd supervises.
