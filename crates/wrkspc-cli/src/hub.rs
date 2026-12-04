@@ -88,18 +88,6 @@ pub async fn run_hub(args: HubRunArgs) -> Result<(), Box<dyn std::error::Error>>
         )
         .await?;
 
-    // Repair any partially completed remote fan-out from a previous
-    // run: delivery-task ids are deterministic in (message, recipient),
-    // so re-creating missing rows is idempotent and never duplicates
-    // A crash between acceptance and fan-out must not lose the
-    // delivery.
-    let repaired = store
-        .repair_remote_fanout(wrkspc_core::LOCAL_HOST_ID)
-        .await?;
-    if repaired > 0 {
-        tracing::warn!(repaired, "repaired incomplete remote fan-out at startup");
-    }
-
     let tls = match (&args.tls_cert, &args.tls_key, &args.tls_ca) {
         (Some(cert), Some(key), Some(ca)) => Some((cert, key, ca)),
         (None, None, None) => None,
@@ -107,6 +95,19 @@ pub async fn run_hub(args: HubRunArgs) -> Result<(), Box<dyn std::error::Error>>
     };
     if args.revoke_list.is_some() && tls.is_none() {
         return Err("--revoke-list requires TLS mode".into());
+    }
+
+    // Repair any partially completed remote fan-out from a previous
+    // run: delivery-task ids are deterministic in (message, recipient),
+    // so re-creating missing rows is idempotent and never duplicates
+    // A crash between acceptance and fan-out must not lose the
+    // delivery. This runs AFTER the configuration checks above: a
+    // misconfigured start must fail without mutating the store.
+    let repaired = store
+        .repair_remote_fanout(wrkspc_core::LOCAL_HOST_ID)
+        .await?;
+    if repaired > 0 {
+        tracing::warn!(repaired, "repaired incomplete remote fan-out at startup");
     }
 
     // The live revocation service: ONE set shared by every operator
@@ -506,9 +507,11 @@ async fn require_peer_stamp(
 ///
 /// The file must be a REGULAR file (a symlink, FIFO, or device is
 /// refused, a FIFO would block the open indefinitely), bounded in
-/// size, and every line must be hex: a malformed line is dropped with
-/// a warning, since a non-hex serial could never match a certificate
-/// serial and a silently accepted typo would leave a peer allowed.
+/// size, and every line must be hex: a malformed line fails the load,
+/// since a typo that silently vanished would leave a peer allowed.
+/// Entries are normalized exactly like a presented leaf serial (whole
+/// leading zero bytes stripped, never nibbles), so a padded entry
+/// still matches the form the TLS accept loop checks.
 ///
 /// `path` is the optional file path.
 ///
@@ -519,7 +522,8 @@ async fn require_peer_stamp(
 /// # Errors
 ///
 /// Returns an error when the file exists but is not a readable,
-/// bounded, regular file, the deny-list fails CLOSED, never open.
+/// bounded, regular file, or when a line is not hex, the deny-list
+/// fails CLOSED, never open.
 fn load_deny_list(path: Option<&Path>) -> Result<HashSet<String>, Box<dyn std::error::Error>> {
     let Some(path) = path else {
         return Ok(HashSet::new());
@@ -554,10 +558,20 @@ fn load_deny_list(path: Option<&Path>) -> Result<HashSet<String>, Box<dyn std::e
             continue;
         }
         if !line.chars().all(|c| c.is_ascii_hexdigit()) {
-            tracing::warn!(line = %line, "revoke list line is not a hex serial; dropping");
-            continue;
+            return Err(format!(
+                "revoke list line `{line}` is not a hex serial: refusing to load it"
+            )
+            .into());
         }
-        set.insert(line);
+        // Normalize exactly like a presented leaf serial: whole leading
+        // zero bytes are stripped (never nibbles), so a padded entry
+        // matches the form the TLS accept loop checks.
+        let normalized = line.trim_start_matches("00");
+        set.insert(if normalized.is_empty() {
+            "0".to_string()
+        } else {
+            normalized.to_string()
+        });
         if set.len() > MAX_DENY_LIST_LINES {
             return Err(format!(
                 "revoke list {} exceeds {MAX_DENY_LIST_LINES} entries: refusing to load it",
@@ -611,5 +625,69 @@ impl wrkspc_ui::CancelRequester for HubCancel {
                 .map_err(|error| error.to_string())?;
             Ok(outcome)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::load_deny_list;
+    use std::path::PathBuf;
+
+    /// Writes a deny-list file into a unique scratch directory.
+    fn write_deny_list(tag: &str, contents: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "wrkspc-deny-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("revoke.txt");
+        std::fs::write(&path, contents).unwrap();
+        path
+    }
+
+    /// Padded serials normalize like presented leaf serials: whole
+    /// leading zero bytes are stripped, never nibbles, so a padded
+    /// entry still matches what the TLS accept loop checks.
+    #[test]
+    fn deny_list_strips_whole_leading_zero_bytes_only() {
+        let path = write_deny_list("padded", "00A1B2C3\naabb\n0a\n");
+        let set = load_deny_list(Some(&path)).unwrap();
+        assert!(set.contains("a1b2c3"), "a padded serial must normalize");
+        assert!(set.contains("aabb"), "an unpadded serial must survive");
+        assert!(set.contains("0a"), "a half-byte prefix is never stripped");
+        assert!(
+            !set.contains("00a1b2c3"),
+            "the padded form itself must not survive"
+        );
+    }
+
+    /// A non-hex line fails the load (fail closed): a typo must never
+    /// silently leave a peer allowed.
+    #[test]
+    fn deny_list_refuses_non_hex_lines() {
+        let path = write_deny_list("nonhex", "aabb\nzzzz\n");
+        assert!(
+            load_deny_list(Some(&path)).is_err(),
+            "a non-hex line must fail"
+        );
+    }
+
+    /// An empty file is an empty deny set, and a missing path is an
+    /// empty set (the revoke list is optional).
+    #[test]
+    fn deny_list_accepts_an_empty_file_and_no_path() {
+        let path = write_deny_list("empty", "");
+        assert!(
+            load_deny_list(Some(&path)).unwrap().is_empty(),
+            "an empty file is an empty deny set"
+        );
+        assert!(
+            load_deny_list(None).unwrap().is_empty(),
+            "no revoke list is an empty deny set"
+        );
     }
 }
