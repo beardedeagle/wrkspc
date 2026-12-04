@@ -812,9 +812,9 @@ function span(updatedAt) {
 // ever grows, the earlier version measured presence, which reset every five
 // seconds and read as a clock running backwards.
 function elapsed(iso) {
-  if (!iso) return ", ";
+  if (!iso) return "";
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return ", ";
+  if (Number.isNaN(d.getTime())) return "";
   const total = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
   const days = Math.floor(total / 86400);
   const hours = Math.floor((total % 86400) / 3600);
@@ -841,9 +841,9 @@ function startCounterTicker() {
 // recomputed on every render bounced between 0s and the poll interval, which
 // reads as a clock running backwards. A timestamp only ever moves forward.
 function clock(iso) {
-  if (!iso) return ", ";
+  if (!iso) return "";
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return ", ";
+  if (Number.isNaN(d.getTime())) return "";
   const pad = (n) => String(n).padStart(2, "0");
   const hms = pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
   if (d.toDateString() === new Date().toDateString()) return hms;
@@ -851,7 +851,7 @@ function clock(iso) {
 }
 
 function age(updatedAt) {
-  if (!updatedAt) return ", ";
+  if (!updatedAt) return "";
   const seconds = Math.max(0, Math.round((Date.now() - Date.parse(updatedAt)) / 1000));
   if (seconds < 60) return seconds + "s ago";
   if (seconds < 3600) return Math.round(seconds / 60) + "m ago";

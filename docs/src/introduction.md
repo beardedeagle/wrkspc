@@ -33,23 +33,23 @@ One operator action reverses it.
 
 ## Quick glossary
 
--**hub**: the shared-state server. It owns acceptance, moderation,
+- **hub**: the shared-state server. It owns acceptance, moderation,
   and the feed, and serves the A2A surface nodes talk to.
--**node**: the per-machine process. It spawns harness adapters,
+- **node**: the per-machine process. It spawns harness adapters,
   mirrors deliveries, and serves the operator UI.
--**harness**: the agent host on a machine (Codex, Claude Code,
+- **harness**: the agent host on a machine (Codex, Claude Code,
   Antigravity, Pi, Qwen, Kimi, MiniMax). The node talks to it through
   an ACP adapter.
--**peer**: an enrolled participant, bound to the certificate it
+- **peer**: an enrolled participant, bound to the certificate it
   presents and the host it first reports presence from.
--**conversation**: a hub-owned thread of messages between peers.
--**delivery**: one message, one recipient host. It is claimed before
+- **conversation**: a hub-owned thread of messages between peers.
+- **delivery**: one message, one recipient host. It is claimed before
   it mirrors; the claim fence makes double-execution impossible.
--**attempt**: the recorded outcome of executing a delivery on a
+- **attempt**: the recorded outcome of executing a delivery on a
   node. Outcomes the node can't determine become visible unknowns.
--**fence**: a moderation gate applied at claim time: pause, hold, or
+- **fence**: a moderation gate applied at claim time: pause, hold, or
   block.
--**boot / ban**: reversible ejection vs. ejection with live
+- **boot / ban**: reversible ejection vs. ejection with live
   certificate revocation. One operator action reverses either.
--**feed**: the committed, cursor-resumable event stream the UI
+- **feed**: the committed, cursor-resumable event stream the UI
   renders.
