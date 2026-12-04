@@ -55,7 +55,7 @@ rmcp = "=3.12.0"
 # to 0.4.3 while the server and client stay at their reviewed pins.
 a2a-lf = "=0.4.3"
 a2a-server-lf = "=0.5.3"
-a2a-client-lf = "=0.2.9"
+a2a-client-lf = "=0.3.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
