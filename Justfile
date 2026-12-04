@@ -9,14 +9,13 @@
 
 toolchain := "1.100.1"
 
-# The workspace target directory exactly as cargo resolves it:
-# CARGO_TARGET_DIR and a [build] target-dir config both redirect it,
-# so any recipe that locates an artifact must read this instead of
-# assuming target/. Evaluated lazily, once per invocation; exported so
-# recipe shells can read $target_dir directly. Plain `cargo` (no
-# explicit toolchain) is deliberate: the workspace rust-toolchain.toml
-# pins the toolchain, and target_directory does not depend on it.
-export target_dir := `cargo metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4`
+# Unix recipes read Cargo's effective target directory instead of assuming
+# target/. Windows packaging resolves it in scripts/release-tarball.ps1;
+# do not run the Unix pipeline when just exports variables under PowerShell.
+# `env -u` strips an inherited RUSTUP_TOOLCHAIN, which rustup resolves
+# ahead of the workspace rust-toolchain.toml: a poisoned environment must
+# not make the metadata query select an older compiler than the pin.
+export target_dir := if os() == "windows" { "" } else { `env -u RUSTUP_TOOLCHAIN cargo metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4` }
 
 # Pinned OSV Scanner (house battery `osv` gate; platform binary + sha256).
 osv_scanner_version := "2.7.0"
