@@ -17,7 +17,9 @@ impl Store {
     ) -> Result<String> {
         let id = uuid::Uuid::new_v4().to_string();
         let now = Utc::now().to_rfc3339();
-        let mut tx = self.pool().begin().await?;
+        // IMMEDIATE: a deferred begin can fail mid-upgrade with
+        // SQLITE_BUSY (ignoring busy_timeout) under a concurrent writer.
+        let mut tx = self.pool().begin_with("BEGIN IMMEDIATE").await?;
         // Guidance is conversation-scoped state: refusing a bogus room
         // id here keeps orphaned rows out of the delivery queues
         // instead of surfacing a raw FK-style error later.

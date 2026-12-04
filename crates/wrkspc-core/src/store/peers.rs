@@ -85,7 +85,10 @@ impl Store {
     /// The ONLY writer of host changes (D-6 A2 contract: host assignment
     /// is an explicit event, never a silent upsert —
     /// [`ensure_peer_on_host`](Store::ensure_peer_on_host) stays
-    /// immutable for existing peers).
+    /// immutable for existing peers). Re-assignment clears the peer's
+    /// recorded certificate serial: the serial it last presented no
+    /// longer names its host, and the revocation/ban lookup falls back
+    /// to the NEW host's record instead of acting on the stale one.
     ///
     /// * `peer_id` — the peer to re-assign.
     /// * `host_id` — the new host.
@@ -133,7 +136,7 @@ impl Store {
         .bind(&now)
         .execute(&mut *tx)
         .await?;
-        sqlx::query("UPDATE peers SET host_id = ? WHERE id = ?")
+        sqlx::query("UPDATE peers SET host_id = ?, cert_serial = NULL WHERE id = ?")
             .bind(host_id)
             .bind(peer_id)
             .execute(&mut *tx)

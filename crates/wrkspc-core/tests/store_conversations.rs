@@ -611,3 +611,43 @@ async fn creation_without_a_cap_defaults_to_128() {
     let view = views.iter().find(|view| view.id == id).unwrap();
     assert_eq!(view.max_recipients, 128);
 }
+
+/// A hub-keyed delivery task whose envelope names the room must not
+/// survive the room's deletion even when no local (message, recipient)
+/// pair rows it: the envelope itself names the room.
+#[tokio::test]
+async fn delete_conversation_cleans_envelope_keyed_tasks() {
+    let store = Store::open_in_memory("delete-envelope-task").await.unwrap();
+    store
+        .ensure_peer("operator", "operator", "human")
+        .await
+        .unwrap();
+    store
+        .ensure_peer("codex", "codex", "harness")
+        .await
+        .unwrap();
+    let room = store
+        .create_conversation(&["operator", "codex"])
+        .await
+        .unwrap();
+
+    let envelope = serde_json::json!({
+        "metadata": { "delivery": { "conversation_id": room } }
+    });
+    store
+        .task_create(
+            "marker-task",
+            "node-host",
+            "submitted",
+            false,
+            &envelope.to_string(),
+        )
+        .await
+        .unwrap();
+
+    assert!(store.delete_conversation(&room).await.unwrap());
+    assert!(
+        store.task_get("marker-task").await.unwrap().is_none(),
+        "a hub-keyed task whose envelope names the room must not survive its delete"
+    );
+}

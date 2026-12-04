@@ -25,6 +25,30 @@ impl Store {
         set_by: &str,
     ) -> Result<String> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        // Existence checks first, inside the transaction: an unknown
+        // conversation or peer reports NotFound instead of surfacing a
+        // bare foreign-key failure as an internal error.
+        let conversation_exists: Option<i64> =
+            sqlx::query_scalar("SELECT 1 FROM conversations WHERE id = ?")
+                .bind(conversation_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if conversation_exists.is_none() {
+            return Err(StoreError::NotFound {
+                entity: "conversation",
+                id: conversation_id.to_string(),
+            });
+        }
+        let peer_exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM peers WHERE id = ?")
+            .bind(peer_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if peer_exists.is_none() {
+            return Err(StoreError::NotFound {
+                entity: "peer",
+                id: peer_id.to_string(),
+            });
+        }
         if let Some(row) = sqlx::query(
             "SELECT id FROM fences
              WHERE conversation_id = ? AND peer_id = ? AND kind = ? AND active = 1",

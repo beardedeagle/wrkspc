@@ -309,7 +309,10 @@ impl Store {
             content,
         } = text;
         let now = Utc::now().to_rfc3339();
-        let mut tx = self.pool.begin().await?;
+        // IMMEDIATE: the acceptance is a read-modify-write commit, and a
+        // deferred begin can fail mid-upgrade with SQLITE_BUSY (which
+        // ignores busy_timeout) when a concurrent writer holds the lock.
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
 
         // Ejection gate at the committed acceptance boundary: a
         // booted/banned peer cannot post through ANY entrypoint (A2A,

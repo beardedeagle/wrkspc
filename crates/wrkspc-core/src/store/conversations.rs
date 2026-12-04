@@ -344,7 +344,9 @@ impl Store {
             .await?;
         // The room's delivery tasks (claims first, then rows): the
         // deterministic ids of this room's committed (message,
-        // recipient) pairs.
+        // recipient) pairs, plus any task whose envelope names the room
+        // (a hub-keyed marker whose local recipient row is gone must
+        // not survive the delete).
         for (message_id, recipient_peer) in &pairs {
             let task_id = crate::tasks::delivery_task_id(message_id, recipient_peer);
             sqlx::query("DELETE FROM delivery_claims WHERE task_id = ?")
@@ -356,6 +358,21 @@ impl Store {
                 .execute(&mut *tx)
                 .await?;
         }
+        sqlx::query(
+            "DELETE FROM delivery_claims WHERE task_id IN
+               (SELECT task_id FROM a2a_tasks
+                WHERE json_extract(task_json, '$.metadata.delivery.conversation_id') = ?)",
+        )
+        .bind(conversation_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "DELETE FROM a2a_tasks
+             WHERE json_extract(task_json, '$.metadata.delivery.conversation_id') = ?",
+        )
+        .bind(conversation_id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query("DELETE FROM messages WHERE conversation_id = ?")
             .bind(conversation_id)
             .execute(&mut *tx)

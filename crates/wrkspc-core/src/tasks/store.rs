@@ -89,7 +89,9 @@ impl Store {
         task_json: &str,
     ) -> Result<i64> {
         let now = Utc::now().to_rfc3339();
-        let mut tx = self.pool().begin().await?;
+        // IMMEDIATE: a deferred begin can fail mid-upgrade with
+        // SQLITE_BUSY (ignoring busy_timeout) under a concurrent writer.
+        let mut tx = self.pool().begin_with("BEGIN IMMEDIATE").await?;
         let row = sqlx::query("SELECT state, terminal, version FROM a2a_tasks WHERE task_id = ?")
             .bind(task_id)
             .fetch_optional(&mut *tx)
@@ -393,9 +395,10 @@ impl Store {
                 // under the previously served envelope.
                 continue;
             }
-            let Some(pending) = pending_by_conversation.get(&candidate.conversation_id) else {
-                continue;
-            };
+            // No pending guidance means the previously carried guidance
+            // was delivered: the envelope must be refreshed to empty, or
+            // a re-poll replays stale instructions to the node.
+            let pending = pending_by_conversation.get(&candidate.conversation_id);
             let Ok(mut payload) = serde_json::from_str::<serde_json::Value>(&row.task_json) else {
                 continue;
             };
@@ -416,39 +419,48 @@ impl Store {
                         .collect()
                 });
             let pending_ids: Vec<&str> = pending
-                .iter()
-                .map(|guidance| guidance.id.as_str())
-                .collect();
+                .map(|pending| {
+                    pending
+                        .iter()
+                        .map(|guidance| guidance.id.as_str())
+                        .collect()
+                })
+                .unwrap_or_default();
             if current_ids == pending_ids {
                 continue;
             }
             let guidance: Vec<serde_json::Value> = pending
-                .iter()
-                .map(|g| {
-                    serde_json::json!({
-                        "id": g.id,
-                        "author_id": g.author_id,
-                        "text": g.text,
-                    })
+                .map(|pending| {
+                    pending
+                        .iter()
+                        .map(|g| {
+                            serde_json::json!({
+                                "id": g.id,
+                                "author_id": g.author_id,
+                                "text": g.text,
+                            })
+                        })
+                        .collect()
                 })
-                .collect();
+                .unwrap_or_default();
             delivery.insert("guidance".to_string(), serde_json::Value::Array(guidance));
             let blob = serde_json::to_string(&payload)
                 .map_err(|error| StoreError::Db(sqlx::Error::Decode(Box::new(error))))?;
-            let now = Utc::now().to_rfc3339();
+            // updated_at is NOT bumped: the task list paginates on a
+            // (updated_at, task_id) keyset, and a guidance-only refresh
+            // reordering rows under the cursor would make pages skip or
+            // repeat tasks.
             let updated = sqlx::query(
                 "UPDATE a2a_tasks
-                 SET task_json = ?, updated_at = ?
+                 SET task_json = ?
                  WHERE task_id = ? AND terminal = 0",
             )
             .bind(&blob)
-            .bind(&now)
             .bind(&candidate.task_id)
             .execute(self.pool())
             .await?;
             if updated.rows_affected() == 1 {
                 row.task_json = blob;
-                row.updated_at = now;
             }
         }
         Ok(())

@@ -254,3 +254,52 @@ async fn latest_presented_serial_wins() {
         Some("cc33")
     );
 }
+
+/// Re-assigning a peer to a new host clears its recorded certificate
+/// serial: the stale serial must not keep naming the peer for
+/// revocation lookups after the host change.
+#[tokio::test]
+async fn host_reassignment_clears_the_peer_cert_serial() {
+    let store = Store::open_in_memory("reassign-serial").await.unwrap();
+    store
+        .ensure_peer("codex", "codex", "harness")
+        .await
+        .unwrap();
+    store
+        .record_host_cert_serial(LOCAL_HOST_ID, "aa11")
+        .await
+        .unwrap();
+    assert_eq!(
+        store.peer_cert_serial("codex").await.unwrap().as_deref(),
+        Some("aa11")
+    );
+    assert!(store.assign_peer_host("codex", "node-other").await.unwrap());
+    // The stored value is NULL (the revocation lookup falls back to
+    // the new host's serial); the read API surfaces the cleared serial
+    // as an empty string, same as a never-presented certificate.
+    assert_eq!(
+        store.peer_cert_serial("codex").await.unwrap().as_deref(),
+        Some(""),
+        "a re-assigned peer must not carry the old host's serial"
+    );
+}
+
+/// Two peers whose ids differ only by case make a case-insensitive id
+/// reference ambiguous: resolution must fail closed, not pick one.
+#[tokio::test]
+async fn case_only_id_collision_is_ambiguous() {
+    let store = Store::open_in_memory("case-collision").await.unwrap();
+    store
+        .ensure_peer("Codex", "Codex", "harness")
+        .await
+        .unwrap();
+    store
+        .ensure_peer("codex", "codex", "harness")
+        .await
+        .unwrap();
+    let err = store.resolve_peer_ref("codex").await.unwrap_err();
+    assert!(
+        matches!(err, wrkspc_core::StoreError::AmbiguousPeerRef { .. }),
+        "a case-only collision must be ambiguous: {err:?}"
+    );
+}

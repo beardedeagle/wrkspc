@@ -2043,3 +2043,140 @@ async fn resolve_mentions_applies_the_operator_filters() {
         "an ambiguous token must be refused: {ambiguous:?}"
     );
 }
+
+/// A guidance refresh after the guidance is delivered empties the
+/// envelope instead of replaying stale instructions, and does NOT bump
+/// `updated_at` — the task list paginates on an (updated_at, task_id)
+/// keyset.
+#[tokio::test]
+async fn guidance_refresh_clears_delivered_guidance_without_bumping_updated_at() {
+    let store = Store::open_in_memory("guidance-refresh").await.unwrap();
+    store
+        .ensure_peer("operator", "operator", "human")
+        .await
+        .unwrap();
+    store
+        .ensure_peer("codex", "codex", "harness")
+        .await
+        .unwrap();
+    let conversation = store
+        .create_conversation(&["operator", "codex"])
+        .await
+        .unwrap();
+    let guidance_id = store
+        .add_guidance(&conversation, "operator", "review before running")
+        .await
+        .unwrap();
+    let task_id = store
+        .task_create_delivery(wrkspc_core::DeliveryTaskRequest {
+            recipient_host: "node-work-mac",
+            recipient_peer: "codex",
+            recipient_name: "codex",
+            recipient_class: "harness",
+            message_id: "msg-guidance",
+            origin_message_id: None,
+            conversation_id: &conversation,
+            sender_peer: "operator",
+            sender_name: "operator",
+            sender_class: "human",
+            sender_host: wrkspc_core::LOCAL_HOST_ID,
+            content: "work",
+            execution_requested: true,
+        })
+        .await
+        .unwrap();
+    let (rows, _total) = store
+        .task_list(Some("node-work-mac"), None, None, None, 10)
+        .await
+        .unwrap();
+    let row = rows
+        .iter()
+        .find(|r| r.task_id == task_id)
+        .expect("task row");
+    let envelope = wrkspc_core::DeliveryEnvelope::from_task_json(&row.task_json).unwrap();
+    assert_eq!(
+        envelope.guidance.len(),
+        1,
+        "the creation snapshot carries it"
+    );
+    let updated_before = row.updated_at.clone();
+
+    store
+        .mark_guidance_delivered_scoped(&conversation, &[&guidance_id])
+        .await
+        .unwrap();
+
+    let (rows, _total) = store
+        .task_list(Some("node-work-mac"), None, None, None, 10)
+        .await
+        .unwrap();
+    let row = rows
+        .iter()
+        .find(|r| r.task_id == task_id)
+        .expect("task row");
+    let envelope = wrkspc_core::DeliveryEnvelope::from_task_json(&row.task_json).unwrap();
+    assert!(
+        envelope.guidance.is_empty(),
+        "delivered guidance must not replay on re-poll: {:?}",
+        envelope.guidance
+    );
+    assert_eq!(
+        row.updated_at, updated_before,
+        "a guidance-only refresh must not reorder the task under the keyset cursor"
+    );
+}
+
+/// An unknown attempt's outcome is undetermined: the terminal-transition
+/// path must refuse it — only the operator's explicit reconciliation may
+/// close it.
+#[tokio::test]
+async fn unknown_attempt_cannot_transition_to_terminal() {
+    let store = Store::open_in_memory("unknown-terminal").await.unwrap();
+    store
+        .ensure_peer("operator", "operator", "human")
+        .await
+        .unwrap();
+    store
+        .ensure_peer("codex", "codex", "harness")
+        .await
+        .unwrap();
+    let conversation = store
+        .create_conversation(&["operator", "codex"])
+        .await
+        .unwrap();
+    let wrkspc_core::AcceptOutcome::Accepted { message_id } = store
+        .accept_message(
+            &conversation,
+            "operator",
+            "key-unknown-terminal",
+            "do the thing",
+            false,
+            &[wrkspc_core::RecipientRequest {
+                peer_id: "codex".to_string(),
+                execution_requested: true,
+            }],
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("fresh accept");
+    };
+    let attempt_id = store.claim_intent(&message_id, "codex").await.unwrap();
+    store
+        .mark_unknown(&attempt_id, "test unknown")
+        .await
+        .unwrap();
+    let err = store
+        .mark_terminal(
+            &attempt_id,
+            wrkspc_core::AttemptState::Completed,
+            Some("end_turn"),
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, wrkspc_core::StoreError::TerminalState { .. }),
+        "an unknown attempt must not close through the terminal path: {err:?}"
+    );
+}
