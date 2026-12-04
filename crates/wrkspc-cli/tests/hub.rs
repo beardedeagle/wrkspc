@@ -473,6 +473,44 @@ fn forged_peer_stamp_is_cleared_for_certless_connections() {
     drop(hub);
 }
 
+/// A trailing slash on --card-url must not double the separator in the
+/// advertised interface URLs, and a blank card URL falls back to the
+/// bound address instead of advertising relative paths.
+#[test]
+fn card_url_is_sanitized_on_the_served_card() {
+    let pki_dir = scratch_dir("pki-card-url");
+    let (ca, cert, key, client, _serial) = write_pki(&pki_dir);
+    let ca_s = ca.to_str().unwrap().to_string();
+    let cert_s = cert.to_str().unwrap().to_string();
+    let key_s = key.to_str().unwrap().to_string();
+
+    let dir = scratch_dir("card-url");
+    let hub = spawn_hub(
+        &[
+            "--tls-cert",
+            &cert_s,
+            "--tls-key",
+            &key_s,
+            "--tls-ca",
+            &ca_s,
+            "--card-url",
+            "https://hub.test:8443/",
+        ],
+        &dir,
+        "hub.db",
+    );
+    let body = tls_card_body(&hub.addr, &ca, &client).expect("card body");
+    assert!(
+        body.contains("https://hub.test:8443/jsonrpc"),
+        "the sanitized interface url must be advertised: {body}"
+    );
+    assert!(
+        !body.contains("//jsonrpc"),
+        "a doubled separator must never be advertised: {body}"
+    );
+    drop(hub);
+}
+
 /// A misconfigured start (a revoke list without TLS) must fail before
 /// the startup repair mutates the store: a failed start never writes.
 #[test]

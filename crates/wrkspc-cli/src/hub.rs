@@ -194,9 +194,15 @@ pub async fn run_hub(args: HubRunArgs) -> Result<(), Box<dyn std::error::Error>>
             // For the handshake callback's fire-and-forget serial
             // recording.
             let store_for_serial = store.clone();
+            // A blank card URL would advertise relative interface
+            // paths on every served card, and a trailing slash would
+            // double the path separator in each one: sanitize both,
+            // falling back to the bound address.
             let base_url = args
                 .card_url
                 .clone()
+                .map(|url| url.trim().trim_end_matches('/').to_string())
+                .filter(|url| !url.is_empty())
                 .unwrap_or_else(|| format!("https://{addr}"));
             let acceptance = crate::acceptance::AcceptanceState::new(
                 store.clone(),
