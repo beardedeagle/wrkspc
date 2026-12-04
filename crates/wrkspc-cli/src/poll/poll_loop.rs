@@ -44,10 +44,8 @@ impl std::fmt::Debug for PollLoopConfig {
 ///
 /// Terminal rows are skipped BEFORE serialization: the delivery pass
 /// never consumes them, so serializing them would waste work and,
-/// worse, count them toward the per-tick walk cap, starving pending
-/// rows behind a terminal backlog. The walk still passes THROUGH them
-/// (the hub pages over the terminal rows it keeps), it just does not
-/// serialize or cap them.
+/// worse, count them toward the mirror buffer cap. The walk still
+/// passes through terminal pages, subject to a separate request cap.
 pub(crate) fn task_rows_from_page(tasks: &[a2a::Task]) -> Vec<TaskRow> {
     tasks
         .iter()
@@ -125,20 +123,20 @@ pub async fn run_poll_loop(
             }
         }
         let mut tasks: Vec<TaskRow> = Vec::new();
-        // The hub pages the queue (50 tasks newest-first by default) and
-        // keeps terminal rows, so a queue deeper than one page must be
-        // walked or older pending deliveries stay unreachable forever.
-        // Walk until the hub stops returning a page token, but bound the
-        // walk: a hub that never returns an empty token (or a queue
-        // deeper than sane) must not wedge this tick, starve the
-        // outbound/presence/outcome legs, or grow the row buffer without
-        // bound. The remainder reconciles next tick.
+        // Bound both requests and the mirror buffer. Terminal rows take
+        // no buffer space, but a terminal backlog must still yield to the
+        // remaining poll legs. Keep the cursor for the next tick.
+        const TASK_PAGE_SIZE: i32 = 50;
+        const MAX_TASK_PAGES_PER_TICK: usize = 20;
         const MAX_TASKS_PER_TICK: usize = 1000;
-        loop {
+        for page_number in 1..=MAX_TASK_PAGES_PER_TICK {
+            if *shutdown.borrow() {
+                return;
+            }
             let request = a2a::ListTasksRequest {
                 context_id: Some(host_id.clone()),
                 status: None,
-                page_size: None,
+                page_size: Some(TASK_PAGE_SIZE),
                 page_token: (!page_token.is_empty()).then(|| page_token.clone()),
                 status_timestamp_after: None,
                 history_length: None,
@@ -153,14 +151,15 @@ pub async fn run_poll_loop(
                     // capped tick the saved token resumes the walk on
                     // the NEXT tick instead of re-fetching this page.
                     page_token = response.next_page_token;
-                    if tasks.len() >= MAX_TASKS_PER_TICK {
-                        tracing::warn!(
-                            tasks = tasks.len(),
-                            "hub queue exceeds the per-tick walk cap; the remainder reconciles next tick"
-                        );
+                    if page_token.is_empty() {
                         break;
                     }
-                    if page_token.is_empty() {
+                    if page_number == MAX_TASK_PAGES_PER_TICK || tasks.len() >= MAX_TASKS_PER_TICK {
+                        tracing::debug!(
+                            pages = page_number,
+                            tasks = tasks.len(),
+                            "hub queue walk reached its per-tick cap; resuming next tick"
+                        );
                         break;
                     }
                 }
@@ -169,6 +168,9 @@ pub async fn run_poll_loop(
                     break;
                 }
             }
+        }
+        if *shutdown.borrow() {
+            break;
         }
         if !tasks.is_empty() {
             let outcome = process_deliveries(
@@ -251,6 +253,11 @@ pub async fn run_poll_loop(
         if let Some(source) = &presence {
             let decls = source.decls().await;
             let _accepted = upload_presence(&client, &hub_url, &decls).await;
+            // A shutdown landing during the upload must not let the
+            // roster leg start a fresh request behind its back.
+            if *shutdown.borrow() {
+                break;
+            }
         }
         let _refreshed = sync_roster(&client, &hub_url, &store).await;
         if *shutdown.borrow() {

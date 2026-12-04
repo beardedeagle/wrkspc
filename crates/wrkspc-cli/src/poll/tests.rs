@@ -651,6 +651,143 @@ async fn shutdown_landing_mid_tick_stops_the_remaining_legs() {
     let _ = server.await;
 }
 
+/// A shutdown landing during the presence upload must not let the
+/// roster leg start a fresh request behind its back: the check sits
+/// between the two legs.
+#[tokio::test]
+async fn shutdown_during_presence_upload_skips_the_roster_leg() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    struct StubPresence;
+    impl super::presence::PresenceSource for StubPresence {
+        fn decls(
+            &self,
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = Vec<super::presence::PresenceDecl>> + Send + '_>,
+        > {
+            Box::pin(async {
+                vec![super::presence::PresenceDecl {
+                    peer_id: "codex".into(),
+                    name: "codex".into(),
+                    class: "harness".into(),
+                    state: "connected".into(),
+                }]
+            })
+        }
+    }
+
+    let presence_hit = Arc::new(AtomicBool::new(false));
+    let roster_hit = Arc::new(AtomicBool::new(false));
+    let presence_release = Arc::new(tokio::sync::Notify::new());
+
+    let presence_hit_route = presence_hit.clone();
+    let presence_release_route = presence_release.clone();
+    let roster_hit_route = roster_hit.clone();
+    let router = axum::Router::new()
+        .route(
+            "/jsonrpc",
+            axum::routing::post(|body: axum::body::Bytes| async move {
+                let request: serde_json::Value =
+                    serde_json::from_slice(&body).expect("jsonrpc request parses");
+                axum::Json(serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": request["id"],
+                    "result": {
+                        "tasks": [],
+                        "nextPageToken": "",
+                        "pageSize": 0,
+                        "totalSize": 0,
+                    },
+                }))
+            }),
+        )
+        .route(
+            "/presence",
+            axum::routing::post(move || {
+                let presence_hit = presence_hit_route.clone();
+                let presence_release = presence_release_route.clone();
+                async move {
+                    presence_hit.store(true, Ordering::SeqCst);
+                    // Stall the upload so the shutdown can land mid-leg.
+                    presence_release.notified().await;
+                    axum::Json(serde_json::json!({"accepted": 1}))
+                }
+            }),
+        )
+        .route(
+            "/roster",
+            axum::routing::get(move || {
+                let roster_hit = roster_hit_route.clone();
+                async move {
+                    roster_hit.store(true, Ordering::SeqCst);
+                    axum::Json(serde_json::json!([]))
+                }
+            }),
+        )
+        .route(
+            "/conversations",
+            axum::routing::get(|| async { axum::Json(serde_json::json!([])) }),
+        )
+        .route(
+            "/reconciliation-decisions",
+            axum::routing::get(|| async { axum::Json(serde_json::json!([])) }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, router)
+            .with_graceful_shutdown(async move {
+                let _ = rx.await;
+            })
+            .await
+            .unwrap();
+    });
+
+    let store = Store::open_in_memory("shutdown-presence-upload")
+        .await
+        .unwrap();
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let poll = tokio::spawn(super::poll_loop::run_poll_loop(
+        super::poll_loop::PollLoopConfig {
+            client: reqwest::Client::new(),
+            hub_url: format!("http://{addr}"),
+            store,
+            host_id: "node-test-1".to_string(),
+            instance_id: "shutdown-presence-instance".to_string(),
+            interval: Duration::from_millis(50),
+            presence: Some(std::sync::Arc::new(StubPresence)),
+        },
+        shutdown_rx,
+    ));
+
+    // Wait until the presence upload is in flight (stalled), then signal
+    // the shutdown and release the leg.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !presence_hit.load(Ordering::SeqCst) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the poll loop never reached the presence leg"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let _ = shutdown_tx.send(true);
+    presence_release.notify_waiters();
+    tokio::time::timeout(Duration::from_secs(10), poll)
+        .await
+        .expect("the loop exits after shutdown")
+        .unwrap();
+
+    assert!(
+        !roster_hit.load(Ordering::SeqCst),
+        "no roster request may start after a shutdown lands during the presence upload"
+    );
+
+    tx.send(()).ok();
+    let _ = server.await;
+}
+
 /// A shutdown landing during the conversations leg stops the outcome
 /// leg: no delivery-report may leave the node after the shutdown.
 #[tokio::test]
