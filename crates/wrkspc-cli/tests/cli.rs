@@ -51,7 +51,7 @@ fn version_and_help_render() {
     assert!(stdout.contains("--a2a-addr-file"), "got: {stdout}");
 }
 
-/// CU-12: `--all` and `--harness` conflict at parse time — the
+/// CU-12: `--all` and `--harness` conflict at parse time, the
 /// previous silent precedence (explicit list wins, --all ignored) is
 /// now a loud refusal.
 #[test]
@@ -73,7 +73,7 @@ fn all_and_harness_conflict_at_parse_time() {
 }
 
 // The negative path the smoke test above cannot reach: an unknown
-// flag must exit nonzero and put the usage on stderr — the CLI shell
+// flag must exit nonzero and put the usage on stderr, the CLI shell
 // rejects bad input instead of ignoring it.
 #[test]
 fn unknown_flag_exits_nonzero_with_usage_on_stderr() {
@@ -95,7 +95,7 @@ fn unknown_flag_exits_nonzero_with_usage_on_stderr() {
 
 /// A blank `--host-id` would be assigned to the bindings by the
 /// team-mode cutover and stick there (the cutover never re-runs once
-/// the local marker host is gone) — parse time rejects it.
+/// the local marker host is gone), parse time rejects it.
 #[test]
 fn blank_host_id_is_rejected_at_parse_time() {
     use clap::Parser;
@@ -122,7 +122,7 @@ fn blank_host_id_is_rejected_at_parse_time() {
 }
 
 /// The process terminator prints errors through Display, not Debug: a
-/// failing command must exit 1 with a bare `Error: ` line on stderr —
+/// failing command must exit 1 with a bare `Error: ` line on stderr,
 /// Debug rendering would quote the message into `Error: "…"` and
 /// escape any embedded newlines. Regression pin for the escaped-`\n`
 /// ui-token output.

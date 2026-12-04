@@ -82,11 +82,11 @@ wildcard_dependencies = "deny"
 # The reviewed platform-FFI exception: this crate's macOS Keychain
 # integration (src/secrets.rs), the geteuid/Windows-ACL calls
 # (src/util.rs), the rlimit guard (src/harden.rs), and the harden
-# test's child probe are unsafe by nature — security-framework-sys /
+# test's child probe are unsafe by nature, security-framework-sys /
 # libc / windows-sys bindings. Unlike the previous crate-wide `allow`,
 # unsafe_code is DENIED crate-wide (any new unsafe anywhere fails the
 # build) and each reviewed FFI site carries its own scoped
-# `#[allow(unsafe_code)]` — the grep-able exception list.
+# `#[allow(unsafe_code)]`, the grep-able exception list.
 
 
 [dev-dependencies]

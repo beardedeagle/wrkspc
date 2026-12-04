@@ -101,7 +101,7 @@ async fn spawn_ui_full(
 
 /// Spawns the UI on a caller-provided store and config: the shared boot
 /// wiring for tests whose fixture needs a custom store or role flags
-/// beyond the standard seed. The store is NOT seeded — the caller owns
+/// beyond the standard seed. The store is NOT seeded, the caller owns
 /// its peers and conversations.
 pub async fn spawn_ui_on(store: Store, config: UiConfig) -> TestUi {
     let cancel = Arc::new(FakeCancel {

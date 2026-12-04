@@ -13,14 +13,14 @@ docker build -t wrkspc-hub:local .
 The build compiles the workspace inside a `rust:1.100.1-slim-bookworm`
 stage (matching `rust-toolchain.toml`, `--locked`, path-remapped) and
 copies the single binary into a distroless runtime (`cc-debian12`,
-digest-pinned): the binary links glibc from the runtime image — no
-shell, no package manager, no utilities — running as the distroless
+digest-pinned): the binary links glibc from the runtime image, no
+shell, no package manager, no utilities, running as the distroless
 `nonroot` user (uid 65532).
 
 ## Published image (GHCR)
 
 Release builds publish a prebuilt-binary image to the GitHub Container
-Registry as `ghcr.io/<owner>/wrkspc-hub` — the owner segment follows
+Registry as `ghcr.io/<owner>/wrkspc-hub`, the owner segment follows
 the repository, so an org transfer moves the published package with
 it. Tags: `vX.Y.Z` (and `latest` for the most recent release),
 multi-arch (`linux/amd64`, `linux/arm64`), cosign keyless-signed
@@ -32,12 +32,12 @@ docker pull ghcr.io/beardedeagle/wrkspc-hub:latest
 
 The published image is assembled by `.github/workflows/release.yml`
 from the same `just release-tarball` binaries the attested release
-ships — the registry image never recompiles the workspace in CI.
+ships, the registry image never recompiles the workspace in CI.
 `deploy/Dockerfile.publish` is that thin wrapper (binary + the
 digest-pinned distroless runtime); the root `Dockerfile` (from source)
 remains the reproducibility definition and the local `just
-docker-build` path. Everything in this README — mounts, ports, TLS
-posture, observability — applies to the published image unchanged.
+docker-build` path. Everything in this README, mounts, ports, TLS
+posture, observability, applies to the published image unchanged.
 
 Every published manifest is cosign keyless-signed, and carries SBOM
 attestations under the same identity: a CycloneDX and an SPDX document
@@ -67,7 +67,7 @@ done
 
 `just sbom` regenerates the documents locally into `output/sbom/` (the
 crate-level pair always; image-level documents when
-`SBOM_IMAGE=<image-ref>` is set — note the daemon-backed scan catalogues
+`SBOM_IMAGE=<image-ref>` is set, note the daemon-backed scan catalogues
 one platform, the publish path scans every child). Pulling from GHCR
 needs a token with `read:packages` scope even for public images on the
 anonymous path.
@@ -80,11 +80,11 @@ hosting record:
 | Mount | Purpose |
 | --- | --- |
 | `/data` (writable) | the hub database (`wrkspc-hub.db` + WAL + self-generated UI token) |
-| `/tls` (read-only) | `server.crt`, `server.key` — the hub's serving chain + key |
-| `/ca` (read-only) | `ca.pem` — the CA root(s) client certificates must chain to |
-| `/ops` (read-only, optional) | `revoke.txt` — operator-managed serial deny-list |
+| `/tls` (read-only) | `server.crt`, `server.key`, the hub's serving chain + key |
+| `/ca` (read-only) | `ca.pem`, the CA root(s) client certificates must chain to |
+| `/ops` (read-only, optional) | `revoke.txt`, operator-managed serial deny-list |
 
-Minimal run (plain single-machine mode, no TLS — the published port is plain
+Minimal run (plain single-machine mode, no TLS, the published port is plain
 HTTP, for loopback-scale testing only):
 
 ```bash
@@ -161,10 +161,10 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8083/api/health
 ```
 
 The endpoint answers 401 without a token, which still proves the
-process is serving — treat any HTTP response as healthy and a
+process is serving, treat any HTTP response as healthy and a
 connection failure as unhealthy. The binary also ships a
 `wrkspc healthcheck` subcommand (`--url`, `--token-file`,
-`--timeout`) that exits 0 on a 2xx — compose healthchecks can run
+`--timeout`) that exits 0 on a 2xx, compose healthchecks can run
 it exec-form without any shell in the image, which is exactly how the
 lab's overlay probes the container.
 
@@ -177,8 +177,8 @@ deploy of `wrkspc hub` (systemd-managed on Linux):
 | --- | --- | --- |
 | `/data` | `/var/lib/wrkspc/` | `wrkspc-hub.db` + WAL + the self-generated `<db>.ui-token` (service-owned, 0700) |
 | `/tls` | `/etc/wrkspc/tls/` | `server.crt`, `server.key` (root-owned, 0640/0600, readable by the service user) |
-| `/ca` | `/etc/wrkspc/ca/` | `ca.pem` — the client-certificate trust root |
-| `/ops` | `/etc/wrkspc/ops/` | `revoke.txt` — operator-managed serial deny-list |
+| `/ca` | `/etc/wrkspc/ca/` | `ca.pem`, the client-certificate trust root |
+| `/ops` | `/etc/wrkspc/ops/` | `revoke.txt`, operator-managed serial deny-list |
 
 The service user must be able to read everything under `/etc/wrkspc`
 that the hub opens (`tls`/`ca`/`ops`) and write only `/var/lib/wrkspc`.
@@ -187,14 +187,14 @@ that the hub opens (`tls`/`ca`/`ops`) and write only `/var/lib/wrkspc`.
 
 The hub terminates TLS itself and its A2A surface relies on the
 client-certificate identity stamp, so it must not sit behind a
-TLS-terminating proxy (Caddy, nginx, ALB) — header forwarding breaks
+TLS-terminating proxy (Caddy, nginx, ALB), header forwarding breaks
 cert-identity attribution. Where a load balancer is in front, use
 L4/TLS passthrough (e.g. AWS NLB with TCP listeners).
 
 ## Cross-building release binaries
 
 Release binaries for the hub image can be built from macOS with
-`just build-matrix release linux` — the recipe pins the toolchain and
+`just build-matrix release linux` : the recipe pins the toolchain and
 `--locked` itself. The raw equivalent:
 
 ```bash

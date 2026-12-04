@@ -2,10 +2,10 @@
 //!
 //! Two halves of the cross-machine loop live here:
 //!
-//! * [`Store::queue_remote_deliveries`] — after a message commits on the
+//! * [`Store::queue_remote_deliveries`], after a message commits on the
 //!   hub, every recipient enrolled on a host other than the hub's own
 //!   gets a pollable delivery task (the D-6 A2 contract's data half).
-//! * [`Store::hub_pending_outbound`] / [`Store::mark_hub_sent`] — the
+//! * [`Store::hub_pending_outbound`] / [`Store::mark_hub_sent`], the
 //!   node side of the same loop: messages originated by this node's own
 //!   harness peers are propagated to the hub via `message/send`, with a
 //!   durable ledger so a crash mid-send never duplicates.
@@ -21,7 +21,7 @@ pub struct OutboundMessage {
     /// The conversation id (the hub's conversation, preserved by the
     /// delivery mirror).
     pub conversation_id: String,
-    /// The sending peer — enrolled on this node's own host.
+    /// The sending peer, enrolled on this node's own host.
     pub sender_peer: String,
     /// The message content.
     pub content: String,
@@ -37,11 +37,11 @@ impl Store {
     /// Lists messages originated by peers on `host_id` that have not
     /// yet been recorded as delivered to the hub.
     ///
-    /// Only messages whose sender is enrolled on this host qualify —
+    /// Only messages whose sender is enrolled on this host qualify,
     /// hub-mirrored deliveries carry a remote sender host and are
     /// never re-sent.
     ///
-    /// * `host_id` — this node's own host id (its certificate SAN).
+    /// * `host_id`: this node's own host id (its certificate SAN).
     ///
     /// # Returns
     ///
@@ -93,7 +93,7 @@ impl Store {
     /// Records a message as delivered to the hub. Idempotent: a second
     /// call for the same message is a no-op.
     ///
-    /// * `message_id` — the message that was sent to the hub.
+    /// * `message_id`: the message that was sent to the hub.
     ///
     /// # Errors
     ///
@@ -116,7 +116,7 @@ impl Store {
     /// recipients are skipped (acceptance already asserted membership,
     /// so this is a defensive no-op).
     ///
-    /// * `request` — the committed message and the recipients.
+    /// * `request`: the committed message and the recipients.
     ///
     /// # Returns
     ///
@@ -137,7 +137,7 @@ impl Store {
             })?;
         let mut queued = 0;
         // Batch the per-recipient probes into chunked IN queries
-        // — one canceled-intent probe, one peer lookup, and one task
+        //, one canceled-intent probe, one peer lookup, and one task
         // probe per CHUNK instead of per recipient. The create below
         // still runs only for genuinely new remote tasks.
         let mut canceled: std::collections::HashSet<String> = Default::default();
@@ -238,11 +238,11 @@ impl Store {
     /// does not exist.
     ///
     /// Idempotent and safe to run at startup (or after any replay):
-    /// existing tasks — including terminal, already-acked ones — are
+    /// existing tasks (including terminal, already-acked ones) are
     /// never touched, and no duplicate can form because the task id is
     /// a function of (message, recipient).
     ///
-    /// * `local_host` — the hub's own host id; recipients on it are
+    /// * `local_host`: the hub's own host id; recipients on it are
     ///   local and never get a delivery task.
     ///
     /// # Returns
@@ -253,9 +253,9 @@ impl Store {
     ///
     /// Returns [`StoreError::Db`] on failure.
     pub async fn repair_remote_fanout(&self, local_host: &str) -> Result<usize> {
-        // The scan pages over the (message_id, peer_id) keyset —
+        // The scan pages over the (message_id, peer_id) keyset,
         // the repair cost no longer grows with history in one
-        // unbounded fetch — and each page reuses the batched probes.
+        // unbounded fetch, and each page reuses the batched probes.
         let page_size: i64 = 400;
         let mut last_message: String = String::new();
         let mut last_peer: String = String::new();
@@ -285,7 +285,7 @@ impl Store {
             }
             let Some(page_last) = rows.last() else {
                 // An empty page can only mean the keyset cursor moved
-                // past the data — end the pass instead of panicking.
+                // past the data, end the pass instead of panicking.
                 break;
             };
             last_message = page_last.get("message_id");
@@ -389,7 +389,7 @@ impl Store {
                 // A2A acceptance key IS the node's wire message id). A
                 // repaired envelope must carry it so a co-hosted echo maps
                 // back onto the original local row instead of minting a
-                // second message and execution intent — the normal fan-out
+                // second message and execution intent, the normal fan-out
                 // forwards it explicitly and the repair must not degrade
                 // to the hub-derived id. Hub-local senders (the operator
                 // UI) have no node-side origin: their key is a fresh
@@ -427,10 +427,10 @@ impl Store {
 
     /// Whether the operator canceled the execution intent for a
     /// (message, recipient) pair. A missing intent (a mail-only
-    /// message) means "not canceled" — it still delivers.
+    /// message) means "not canceled", it still delivers.
     ///
-    /// * `message_id` — the message.
-    /// * `recipient_peer` — the recipient.
+    /// * `message_id`: the message.
+    /// * `recipient_peer`: the recipient.
     ///
     /// # Errors
     ///
@@ -451,17 +451,17 @@ impl Store {
         Ok(state.as_deref() == Some("canceled"))
     }
 
-    /// Lists attempt outcomes — terminal states and unknowns — that a
+    /// Lists attempt outcomes (terminal states and unknowns) that a
     /// hub-originated delivery has not yet reported back to the hub
     /// (the outcome leg).
     ///
     /// Only attempts whose (message, recipient) pair has a mirrored
-    /// delivery-task row qualify — those are hub-originated deliveries;
+    /// delivery-task row qualify, those are hub-originated deliveries;
     /// node-local messages have no such row and are never reported.
     ///
     /// The mirrored task is identified through the durable mapping the
     /// mirror wrote: when a node processes a delivery it records a
-    /// processed marker — a local `a2a_tasks` row under the HUB task
+    /// processed marker, a local `a2a_tasks` row under the HUB task
     /// id whose payload still carries the hub delivery envelope. The
     /// hub task id is therefore read from that marker, never
     /// recomputed from the local message id: mirroring allocates a
@@ -478,7 +478,7 @@ impl Store {
     pub async fn hub_pending_outcomes(&self) -> Result<Vec<AttemptOutcomeReport>> {
         // The processed markers: one local row per mirrored delivery,
         // keyed by the hub task id, with the hub envelope still in the
-        // payload. The envelope names the accept key the mirror used —
+        // payload. The envelope names the accept key the mirror used,
         // the origin when the delivery echoed a node-propagated
         // message (matching the original local `messages.id`), the hub
         // message id otherwise (matching the local row's
@@ -576,8 +576,8 @@ impl Store {
 
     /// Records an attempt outcome as reported to the hub. Idempotent.
     ///
-    /// * `attempt_id` — the attempt whose outcome was reported.
-    /// * `task_id` — the delivery task the report addressed.
+    /// * `attempt_id`: the attempt whose outcome was reported.
+    /// * `task_id`: the delivery task the report addressed.
     ///
     /// # Errors
     ///
@@ -602,7 +602,7 @@ impl Store {
     /// The mirror is OWNED by the (task, host) tuple the reporting node
     /// presented: a re-report whose attempt id already exists under a
     /// DIFFERENT task or host is a conflicting ownership claim and is
-    /// rejected without modifying the stored row — a node can never
+    /// rejected without modifying the stored row, a node can never
     /// overwrite another host's mirror by reusing its attempt id.
     ///
     /// # Errors
@@ -675,10 +675,10 @@ impl Store {
     /// [`hub_unknowns`](Store::hub_unknowns) and
     /// [`hub_pending_reconciliations`](Store::hub_pending_reconciliations):
     /// every mirrored row, or (with a host filter) the rows that host's
-    /// poll loop applies — both read the same eight columns and map
+    /// poll loop applies, both read the same eight columns and map
     /// through the same row mapper, so the two views can never drift.
     ///
-    /// * `host` — the owning host filter (`None` lists everything).
+    /// * `host`: the owning host filter (`None` lists everything).
     ///
     /// # Errors
     ///
@@ -762,7 +762,7 @@ impl Store {
     }
 
     /// Marks guidance entries delivered ONLY when they belong to the
-    /// validated conversation — the delivery-report guidance ack
+    /// validated conversation, the delivery-report guidance ack
     /// boundary.
     ///
     /// The delivery-report route authorizes one delivery (task,
@@ -771,9 +771,9 @@ impl Store {
     /// update ignores foreign ids without modifying them: rows outside
     /// the conversation keep their pending state and claimed attempt.
     ///
-    /// * `conversation_id` — the validated conversation of the
+    /// * `conversation_id`: the validated conversation of the
     ///   reported task.
-    /// * `ids` — the client-supplied guidance ids to acknowledge.
+    /// * `ids`: the client-supplied guidance ids to acknowledge.
     ///
     /// # Returns
     ///
@@ -829,7 +829,7 @@ pub struct HubUnknownView {
     pub decision: Option<crate::model::Reconciliation>,
 }
 
-/// Maps a `hub_unknown_attempts` row onto its view struct — the single
+/// Maps a `hub_unknown_attempts` row onto its view struct, the single
 /// mapper every mirror read shares.
 fn hub_unknown_view(row: sqlx::sqlite::SqliteRow) -> HubUnknownView {
     let decision: Option<String> = row.get("decision");
@@ -861,13 +861,13 @@ fn hub_unknown_view(row: sqlx::sqlite::SqliteRow) -> HubUnknownView {
 /// recipients to fan out to.
 #[derive(Debug)]
 pub struct RemoteFanoutRequest<'a> {
-    /// The hub's own host id — recipients on this host are local.
+    /// The hub's own host id, recipients on this host are local.
     pub local_host: &'a str,
     /// The committed conversation.
     pub conversation_id: &'a str,
     /// The committed message id.
     pub message_id: &'a str,
-    /// The sender's own wire message id (the origin) — see
+    /// The sender's own wire message id (the origin), see
     /// [`DeliveryTaskRequest::origin_message_id`].
     pub origin_message_id: Option<&'a str>,
     /// The enrolled sender.

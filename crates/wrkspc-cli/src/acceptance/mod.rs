@@ -2,9 +2,9 @@
 //! authorization, and the single-transaction store commit for inbound
 //! A2A sends.
 //!
-//! The leg-2 spike proved the transport; this is the D-6 A2 contract's
+//! The transport is proven; this is the hub delivery contract's
 //! data half: a message accepted on the A2A surface commits hub-side
-//! (messages, recipients, intents — one transaction via `accept_message`)
+//! (messages, recipients, intents, one transaction via `accept_message`)
 //! and creates pollable delivery tasks for recipients whose host is
 //! remote. Sender identity is NEVER taken from the payload: the accept
 //! loop stamped the verified certificate identity as `x-wrkspc-peer`,
@@ -57,8 +57,8 @@ impl AcceptanceState {
 /// `SubscribeToTask`/`ListTasks`) are checked against the presenting
 /// host's own queue, `message/send` requests are parsed up-front with
 /// the sender's host binding AND any referenced continuation task
-/// validated BEFORE the SDK handler runs — a spoofed peer id or a
-/// foreign task reference is rejected before any acceptance — and
+/// validated BEFORE the SDK handler runs, a spoofed peer id or a
+/// foreign task reference is rejected before any acceptance, and
 /// streaming sends (`SendStreamingMessage`, `/rest/message:stream`,
 /// `/rest/message/stream`) are refused outright: no secure streaming
 /// translation exists, so those SDK entry points fail closed instead of
@@ -107,7 +107,7 @@ pub(crate) async fn accept_translation(
     // JSON-RPC batch bodies are arrays: the method member reads below
     // would yield `None` for every element, so a batch SendMessage
     // would skip sender validation, task ownership, AND the store
-    // commit while still reaching the SDK handler. Fail closed —
+    // commit while still reaching the SDK handler. Fail closed,
     // only single-object JSON-RPC requests are accepted on the
     // stamped surface.
     if !parsed.is_object() {
@@ -170,7 +170,7 @@ pub(crate) async fn accept_translation(
             // Pre-validate attribution for message/send: the asserted
             // sender peer must be enrolled on the host that presented
             // the certificate, and a continuation taskId must name a
-            // task in THAT host's own queue — before the SDK handler
+            // task in THAT host's own queue, before the SDK handler
             // can load or mutate it. The v1 JSON-RPC surface spells
             // the method `SendMessage` (the slash form is the REST
             // transport's spelling, which never reaches this handler).
@@ -268,7 +268,7 @@ async fn accept_rest(
         .filter(|segment| !segment.is_empty())
         .collect();
     match segments.as_slice() {
-        // GET /rest/tasks — list by queue (contextId must be this host).
+        // GET /rest/tasks, list by queue (contextId must be this host).
         ["tasks"] => {
             let context = request
                 .uri()
@@ -305,7 +305,7 @@ async fn accept_rest(
         // POST /rest/message:send and the slash spelling
         // /rest/message/send: the same verified-identity acceptance as
         // the JSON-RPC surface. The slash spelling splits into two
-        // segments — match it as ["message", "send"], never as a
+        // segments, match it as ["message", "send"], never as a
         // single segment containing the unsplit path.
         ["message:send"] | ["message", "send"] => {
             if method != axum::http::Method::POST {
@@ -338,7 +338,7 @@ async fn accept_rest(
                 return response;
             }
             // A continuation taskId must name a task in the presenting
-            // host's own queue — authorized BEFORE the SDK handler can
+            // host's own queue, authorized BEFORE the SDK handler can
             // load or mutate the referenced task.
             if let Some(task_id) = parsed_send.task_id.as_deref()
                 && !task_owned_by(state, task_id, host).await
@@ -385,7 +385,7 @@ fn strip_task_action_suffix(id: &str) -> &str {
 
 /// Pre-validates sender attribution for a send: the asserted sender
 /// peer must be enrolled on the host that presented the certificate,
-/// and must not be ejected (booted/banned) — only the operator's
+/// and must not be ejected (booted/banned), only the operator's
 /// restore action re-admits it.
 ///
 /// `state` is the acceptance middleware state; `identity` is the
@@ -466,7 +466,7 @@ async fn sender_refusal(
 /// post that names nobody wakes nobody.
 ///
 /// The absent-vs-explicit-empty distinction is ROUTED here: an
-/// explicitly supplied recipient list — EMPTY included — is committed
+/// explicitly supplied recipient list (EMPTY included) is committed
 /// routing (a node's outbound sync propagates its locally committed
 /// set verbatim) and reaches the store's mention-free acceptance path;
 /// only an ABSENT field authorizes mention inference for a fresh
@@ -544,7 +544,7 @@ async fn commit_send(state: &AcceptanceState, parsed_send: &ParsedSend) -> Optio
             };
             fan_out_accepted(state, parsed_send, &message_id, authority).await
         }
-        // Business-rule rejections are returned to the sender — never
+        // Business-rule rejections are returned to the sender, never
         // reported as a successful acceptance, and the node's outbound
         // ledger never marks a rejected message hub-sent.
         Err(StoreError::PeerEjected { peer_id, status }) => Some(rpc_error_response(
@@ -605,7 +605,7 @@ async fn commit_send(state: &AcceptanceState, parsed_send: &ParsedSend) -> Optio
 /// mention-resolved authority; the raw request list is not. The
 /// fan-out runs for REPLAYS too: delivery-task ids are deterministic
 /// in (message, recipient), so re-queueing is idempotent and repairs a
-/// partially completed fan-out — a successful replay is never evidence
+/// partially completed fan-out, a successful replay is never evidence
 /// that every recipient task exists.
 ///
 /// `execution_requested` is the authority for the created delivery
@@ -706,7 +706,7 @@ fn rpc_authorization_error(message: &str) -> Response {
 }
 
 /// A JSON-RPC error envelope with the given HTTP status: the verdict
-/// the client must parse is the `error` member — a bare status line
+/// the client must parse is the `error` member, a bare status line
 /// breaks every client-side parser and wedges retry loops.
 fn rpc_error_response(status: StatusCode, message: &str) -> Response {
     let error = serde_json::json!({

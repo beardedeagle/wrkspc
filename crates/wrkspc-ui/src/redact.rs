@@ -4,7 +4,7 @@
 //! UI passes through here first. Redaction is display-level: it masks
 //! credential-shaped spans (API keys, bearer tokens, PEM blocks,
 //! key=value secrets) so a compromised renderer cannot exfiltrate what it
-//! never received. It is not a parser — it is a conservative mask.
+//! never received. It is not a parser, it is a conservative mask.
 
 use serde_json::Value;
 
@@ -51,8 +51,8 @@ fn regexes() -> &'static Regexes {
         // separator and leaves the suffix exposed. Providers use several
         // prefixes: sk-/sk_ (Stripe), AKIA/ASIA (AWS), ghp_/github_pat_
         // (GitHub; fine-grained PATs carry another underscore between the
-        // 22-alnum id and the 59-alnum secret — the body class includes
-        // it so the whole token masks), and xox[bpasce]- (Slack) — the
+        // 22-alnum id and the 59-alnum secret, the body class includes
+        // it so the whole token masks), and xox[bpasce]- (Slack), the
         // alternation covers them all.
         api_key: regex::Regex::new(
             r"(?i)\b(?:sk[-_][a-z0-9_-]{8,}|(?:AKIA|ASIA)[0-9A-Z]{16}|ghp_[a-z0-9]{8,}|github_pat_[a-z0-9_]{8,}|xox[bpasce]-[a-z0-9-]{8,})",
@@ -272,7 +272,7 @@ mod tests {
         // `sk-`.
         // Prefix fragments are split with concat! so push protection's
         // obfuscation-tolerant scanners see no contiguous key-shaped
-        // literal — these are mask-pattern fixtures, never real keys.
+        // literal, these are mask-pattern fixtures, never real keys.
         for secret in [
             concat!("sk", "_live_notarealsecret000"),
             concat!("sk", "-projexample12345"),

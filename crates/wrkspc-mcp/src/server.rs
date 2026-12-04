@@ -1,7 +1,7 @@
 //! The MCP server implementation: scoped tools over the transactional
 //! store, stdio serving, and an authenticated loopback HTTP listener.
 //!
-//! Tools map directly onto store primitives — no tool invents state the
+//! Tools map directly onto store primitives, no tool invents state the
 //! store does not have. Errors from the store surface as MCP error results
 //! with the store's message intact, never as silent success.
 //!
@@ -39,7 +39,7 @@ pub struct PostMessageParams {
     /// Whether execution is explicitly requested. Defaults to false.
     #[serde(default)]
     pub execution_requested: bool,
-    /// Recipient peer ids — deliveries are opt-in: name recipients
+    /// Recipient peer ids, deliveries are opt-in: name recipients
     /// explicitly here or write `@peer` mentions in the text. A post
     /// that names nobody wakes nobody (never a broadcast to the other
     /// members).
@@ -92,7 +92,7 @@ pub struct ReportWorkParams {
 /// enforce conversation boundaries.
 /// Peer-scoped store handle: the compile-time surface one MCP
 /// server may touch for ITS authenticated peer. The docs promise an
-/// agent can do "exactly the tool surface wrkspc registers" — this
+/// agent can do "exactly the tool surface wrkspc registers", this
 /// type IS that promise, and it hosts the member-checked reads
 /// so membership and data access share one transaction.
 #[derive(Debug, Clone)]
@@ -239,7 +239,7 @@ impl McpServer {
 ///
 /// The SDK contract (P06): `Err(String)` from a tool becomes a
 /// successful tools/call envelope with `is_error: true` and this text
-/// as content — the harness reads a failed tool call with the reason
+/// as content, the harness reads a failed tool call with the reason
 /// intact. `Err(ErrorData)` would be a JSON-RPC protocol error
 /// (`-32600`), which misclassifies an ordinary business denial as an
 /// invalid MCP request. Store errors are operational failures, so they
@@ -270,7 +270,7 @@ async fn routing_summary(
 ) -> String {
     if delivered.is_empty() {
         return format!(
-            "{verb} {message_id}; no deliveries raised — nobody was addressed. \
+            "{verb} {message_id}; no deliveries raised: nobody was addressed. \
              Pass the recipients parameter or write @peer in the text."
         );
     }
@@ -280,7 +280,7 @@ async fn routing_summary(
             // Hub mode creates no local execution intents: claiming
             // that execution started would be false. The request rides
             // to the hub, which gates and raises the delivery.
-            summary.push_str("; execution requested — the hub gates and raises the delivery");
+            summary.push_str("; execution requested: the hub gates and raises the delivery");
             return summary;
         }
         let mut harness: Vec<String> = Vec::new();
@@ -310,7 +310,7 @@ async fn routing_summary(
         }
         if !other.is_empty() {
             summary.push_str(&format!(
-                "; no execution for {} — those peers take no harness turn",
+                "; no execution for {}: those peers take no harness turn",
                 other.join(", ")
             ));
         }
@@ -336,7 +336,7 @@ impl McpServer {
         // distinct posts behind one empty key.
         if params.idempotency_key.trim().is_empty() {
             return Err(
-                "idempotency_key must not be blank — give each post a unique key (retries reuse the same key)"
+                "idempotency_key must not be blank: give each post a unique key (retries reuse the same key)"
                     .to_string(),
             );
         }
@@ -355,7 +355,7 @@ impl McpServer {
             .collect::<Vec<_>>();
         // The peer-scoped handle posts under the bound identity and
         // picks mirror-only in hub mode, where no local execution
-        // intents are created — execution happens only when the hub
+        // intents are created, execution happens only when the hub
         // accepts the message (fences) and this node claims the echoed
         // delivery.
         let outcome = self
@@ -428,11 +428,11 @@ impl McpServer {
     }
 
     /// Lists the connected cohort (HLD rev0.9): the hub's roster
-    /// mirrored onto this node — peer id, name, class, host, and last
+    /// mirrored onto this node, peer id, name, class, host, and last
     /// reported live state. Global and lean; no membership gate.
     ///
     /// Contract: this returns the full roster in a single content
-    /// block — one block, no cap, no pagination. Capping or paginating
+    /// block, one block, no cap, no pagination. Capping or paginating
     /// would change the tool contract, so the bound is the cohort
     /// itself (node peers, not unbounded history); a harness must
     /// expect the whole roster in one reply.
@@ -469,7 +469,7 @@ impl McpServer {
 /// Configuration for the HTTP listener.
 #[derive(Clone)]
 pub struct HttpListenerConfig {
-    /// Bind address. Defaults to loopback — the origin check is the
+    /// Bind address. Defaults to loopback, the origin check is the
     /// listener itself: only local connections may present tokens.
     pub bind: SocketAddr,
     /// Accepted bearer tokens. A connection must present one of these.
@@ -478,7 +478,7 @@ pub struct HttpListenerConfig {
 
 impl std::fmt::Debug for HttpListenerConfig {
     /// Redacts the bearer allowlist: a Debug or log replay must never
-    /// print the tokens themselves — only the count is shown.
+    /// print the tokens themselves, only the count is shown.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("HttpListenerConfig")
             .field("bind", &self.bind)
@@ -598,7 +598,7 @@ impl HttpListener {
                         // token) must be able to self-diagnose.
                         return (
                             axum::http::StatusCode::UNAUTHORIZED,
-                            "unauthorized — wrkspc MCP listener: present the peer bearer token \
+                            "unauthorized. wrkspc MCP listener: present the peer bearer token \
                              for this binding",
                         )
                             .into_response();

@@ -47,7 +47,7 @@ fn node_restart_replays_nothing_and_resumes_delivery() {
     assert_prompt_count(&prompts_log, 1, "the first delivery's turn ran");
     // The attempt must be TERMINAL before the kill: delivered is a
     // handoff receipt, and killing while the turn is still open would
-    // (correctly) reconcile it unknown on restart — the drill's point
+    // (correctly) reconcile it unknown on restart, the drill's point
     // is a clean kill AFTER completion.
     wait_attempt_terminal(&client, port, &conversation, 1);
 
@@ -148,7 +148,7 @@ fn harness_death_marks_the_attempt_unknown_and_recovers() {
     let db = dir.join("node.db");
     let conversation = seed_store(&db);
     // Any prompt containing "die" kills the fake harness before it
-    // responds — a crash before any ACP write.
+    // responds, a crash before any ACP write.
     let command = format!("{} --die-on die", fake_agent_path().display());
 
     let (node, port, token) = boot(&dir, &db, &command);
@@ -181,7 +181,7 @@ fn harness_death_marks_the_attempt_unknown_and_recovers() {
     // no new attempt runs, so its delivery never reaches dispatched
     // state and no second unknown appears. Poll until the queued
     // delivery is visible in the transcript, then hold the assertion
-    // for a full three seconds AFTER visibility — a slow dispatcher
+    // for a full three seconds AFTER visibility, a slow dispatcher
     // must not false-green the quarantine check.
     let next = post(&client, port, &conversation, "again");
     let hold = Duration::from_secs(3);
@@ -290,7 +290,7 @@ fn node_kill_mid_turn_reconciles_unknown_on_restart() {
     // A fresh turn for the SAME recipient is blocked while the unknown is
     // unresolved: it queues but must not dispatch. Poll until the
     // queued delivery is visible, then hold the assertion for three
-    // seconds AFTER visibility — a slow dispatcher must not false-green
+    // seconds AFTER visibility, a slow dispatcher must not false-green
     // the quarantine check.
     let next = post(&client, port, &conversation, "next");
     let hold = Duration::from_secs(3);

@@ -38,7 +38,7 @@ pub fn build_hub_client(
 /// or stalled response: the call errors, the poll leg logs a warning,
 /// and the next tick retries with a fresh connection. Without it, a
 /// connection that completes TCP but never finishes TLS wedges the
-/// whole tick silently forever — the poll loop has no other clock.
+/// whole tick silently forever, the poll loop has no other clock.
 ///
 /// `ca` is the CA PEM that signed the hub certificate; `cert` is this
 /// node's client certificate PEM; `key` is this node's client private
@@ -63,7 +63,7 @@ pub fn build_hub_client_with_timeout(
     // the cert's `-----END CERTIFICATE-----` to the key's next
     // `-----BEGIN ...-----` on one line whenever the cert file lacks a
     // trailing newline (Vault/openssl artifacts do; rcgen's don't
-    // always) — rustls-pki-types then sees no sections and fails with
+    // always), rustls-pki-types then sees no sections and fails with
     // "private key or certificate not found". Join on a newline
     // boundary instead of raw bytes.
     let mut identity_pem = std::fs::read(cert)?;

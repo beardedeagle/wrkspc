@@ -37,8 +37,8 @@ other unnecessary sensitive data.
 ## System and Scope
 
 wrkspc is a Rust workspace that ships one binary with two roles. The
-**hub** owns the shared record — conversations, messages, deliveries,
-moderation, membership, and the event feed — in a SQLite store, and
+**hub** owns the shared record, conversations, messages, deliveries,
+moderation, membership, and the event feed, in a SQLite store, and
 serves the A2A coordination surface and the operator UI. The **node**
 runs per machine, enrolls over mTLS with a client certificate, polls
 and claims deliveries (fence-gated), spawns harness ACP adapters, and

@@ -109,7 +109,7 @@ async fn peer_status_transitions_and_ban_records_revocation() {
 #[tokio::test]
 async fn moderation_audit_logs_every_transition() {
     let store = Store::open_in_memory("test").await.unwrap();
-    // First presence performs the enrolment itself — a system audit row.
+    // First presence performs the enrolment itself, a system audit row.
     store
         .upsert_roster_presence("codex", "codex", "harness", LOCAL_HOST_ID, "connected")
         .await

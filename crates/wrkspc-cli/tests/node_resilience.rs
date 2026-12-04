@@ -1,5 +1,5 @@
 //! Team-mode supervision acceptance: a node whose binding's harness is
-//! dead must stay up AND degrade execution visibly — sessions spawn on
+//! dead must stay up AND degrade execution visibly, sessions spawn on
 //! demand, so delivery receipt, the UI, and the dispatcher keep running
 //! while execution attempts for that peer surface as unknown state.
 //!
@@ -27,7 +27,7 @@ fn unknown_attempts(client: &reqwest::blocking::Client, port: u16) -> Vec<serde_
 /// A harness that dies before the ACP handshake does not take the node
 /// down (regression: 'session task is not running'), and the delivery
 /// for that peer degrades into a VISIBLE unknown attempt instead of
-/// stalling silently — delivery receipt, the UI, and the dispatcher
+/// stalling silently, delivery receipt, the UI, and the dispatcher
 /// keep working around it.
 #[test]
 fn node_survives_a_dead_harness_and_surfaces_the_attempt_unknown() {
@@ -45,7 +45,7 @@ fn node_survives_a_dead_harness_and_surfaces_the_attempt_unknown() {
 
     // Deliver REAL work: the operator posts, the dispatcher claims,
     // the dead harness never answers, and the attempt must surface as
-    // unknown — not vanish and not kill the node.
+    // unknown, not vanish and not kill the node.
     let lost = post(&client, port, &conversation, "deliver to a dead harness");
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut found = None;
@@ -79,7 +79,7 @@ fn node_survives_a_dead_harness_and_surfaces_the_attempt_unknown() {
 /// exits) must not wedge node startup or the dispatcher: readiness is
 /// written before any binding is driven, the UI serves, and real
 /// work delivered to the hung binding degrades into a VISIBLE unknown
-/// attempt once the claim task's own lookup deadline fires — the node
+/// attempt once the claim task's own lookup deadline fires, the node
 /// stays up around it. Staying alive for a few seconds alone proves
 /// nothing: the drill posts work and requires the attempt to surface.
 #[test]
@@ -88,7 +88,7 @@ fn node_boots_despite_a_hung_harness_binding() {
     let db = dir.join("node.db");
     let conversation = seed_store(&db);
     let port = free_port();
-    // `sleep 60` answers nothing and exits late — the hung-adapter
+    // `sleep 60` answers nothing and exits late, the hung-adapter
     // shape (the opposite of the dead harness: it stays alive).
     let node = spawn_node(&dir, &db, "sleep 60", port);
     wait_ready(&db);
@@ -99,7 +99,7 @@ fn node_boots_despite_a_hung_harness_binding() {
     // session lookup hangs on the ACP handshake, but every claim task
     // carries its own deadline (45s). A transient stall stays queued;
     // after three consecutive deadlines the hung adapter degrades
-    // into a VISIBLE unknown attempt instead of retrying silently —
+    // into a VISIBLE unknown attempt instead of retrying silently,
     // and the node keeps serving the whole time.
     let lost = post(&client, port, &conversation, "deliver to a hung harness");
     let deadline = Instant::now() + Duration::from_secs(160);

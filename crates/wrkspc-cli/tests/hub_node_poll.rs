@@ -1,7 +1,7 @@
 //! Loopback rehearsal of the D-6 A2 delivery loop: a real `wrkspc hub
 //! run` process (mTLS) plus the node's real poll client (rustls
 //! identity via `build_hub_client`) driving `run_poll_loop` against a
-//! local store — poll → mirror → ack over actual TLS between two
+//! local store, poll → mirror → ack over actual TLS between two
 //! processes, the exact shape of the cross-machine bar minus the
 //! network.
 //!

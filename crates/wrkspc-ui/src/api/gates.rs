@@ -118,7 +118,7 @@ pub(crate) async fn post_message(
     if directed.as_ref().is_some_and(Vec::is_empty) {
         // An explicitly empty recipient list is authoritative: the
         // operator addressed nobody directly, and @mentions in the
-        // body are resolved HERE, into the explicit list — the store
+        // body are resolved HERE, into the explicit list, the store
         // never infers recipients on this path. No mentions, nobody.
         for peer_id in state
             .store
@@ -160,7 +160,7 @@ pub(crate) async fn post_message(
     }
     let outcome = if state.hub_connected && !state.hub_role {
         // Team mode: the operator post mirrors locally WITHOUT local
-        // execution intents — execution waits for hub acceptance (the
+        // execution intents, execution waits for hub acceptance (the
         // fences) and this node's claim of the echoed delivery. The
         // outbound sync feeds the hub, which fans out authoritatively.
         state
@@ -177,10 +177,10 @@ pub(crate) async fn post_message(
             .map_err(store_error)?
     } else {
         // Standalone node, or the hub itself: direct acceptance with
-        // local execution intents (the hub never executes — its
+        // local execution intents (the hub never executes, its
         // fan-out below queues remote deliveries instead). The
-        // recipient list is always explicit here — mentions resolved
-        // above, members or targets otherwise — so committed routing
+        // recipient list is always explicit here, mentions resolved
+        // above, members or targets otherwise, so committed routing
         // applies and the store never re-infers from the body.
         state
             .store
@@ -244,7 +244,7 @@ pub(crate) async fn post_message(
                     // The message is ALREADY committed: a 500 here would
                     // invite the operator to retry, and each retry mints
                     // a fresh idempotency key and a duplicate post. Fail
-                    // visible instead — a feed event names the failure,
+                    // visible instead, a feed event names the failure,
                     // and startup repair re-queues the fan-out.
                     tracing::error!(%error, %message_id, "remote delivery queueing failed");
                     let _ = state

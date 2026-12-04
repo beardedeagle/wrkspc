@@ -1,4 +1,4 @@
-//! wrkspc — coordination hub for humans and AI agents.
+//! wrkspc, coordination hub for humans and AI agents.
 //!
 //! `wrkspc node run` runs the node (sessions + dispatcher + UI); `wrkspc
 //! hub run` is the coordinator role (A2A surface + shared store + UI, no
@@ -34,7 +34,7 @@ use clap::{Parser, Subcommand};
     name = "wrkspc",
     version,
     about,
-    after_help = "Harness sessions reach wrkspc through MCP tools (`list-peers` is the first one). A session without them is not enrolled — `wrkspc status` reports this machine's node, hub, enrolled peers, and the exact connect command."
+    after_help = "Harness sessions reach wrkspc through MCP tools (`list-peers` is the first one). A session without them is not enrolled: `wrkspc status` reports this machine's node, hub, enrolled peers, and the exact connect command."
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -49,7 +49,7 @@ pub enum Command {
         node: NodeCommand,
     },
     /// Runs the coordinator hub (A2A surface + shared store; no harness
-    /// control — remote coordination, never remote execution).
+    /// control, remote coordination, never remote execution).
     Hub {
         #[command(subcommand)]
         hub: HubCommand,
@@ -91,7 +91,7 @@ pub enum Command {
     Healthcheck(healthcheck::HealthcheckArgs),
 }
 
-/// `wrkspc skill` — the harness skill installer.
+/// `wrkspc skill`: the harness skill installer.
 #[derive(Debug, Subcommand)]
 pub enum SkillCommand {
     /// Installs the skill into detected harnesses (or the ones named

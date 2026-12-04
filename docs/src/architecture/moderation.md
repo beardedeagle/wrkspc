@@ -9,13 +9,13 @@ after, so there is a durable answer to "who did what, when."
 | Action | What it does | Reversible |
 |---|---|---|
 | **fence** | pause, hold, or block at claim time | yes, any time |
-| **hold** | park a delivery in the held queue | yes — release runs it |
+| **hold** | park a delivery in the held queue | yes, release runs it |
 | **boot** | eject a peer from conversations and presence | yes |
 | **ban** | boot, plus revoke the peer's certificate serial | yes, one action |
 
 The held queue is the operator's staging area: deliveries park there
 until the operator releases them by hand. Holds are per-delivery,
-fences are per-conversation, and both coexist — a held delivery under
+fences are per-conversation, and both coexist, a held delivery under
 a pause stays held; a released delivery under a pause stays refused.
 
 ## Where enforcement happens
@@ -37,7 +37,7 @@ is one row: the peer's status.
 
 Moderation only works if the operator trusts their own view of it.
 Every event records the actor, the target, and the state before and
-after. The actor is the operator console — a single local identity,
+after. The actor is the operator console, a single local identity,
 not per-human token attribution (the UI bearer token is one shared
 credential). The UI renders the audit; the feed carries it. There is
 no moderation path that doesn't leave that trail.

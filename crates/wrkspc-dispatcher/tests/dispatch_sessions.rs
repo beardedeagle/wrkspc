@@ -215,7 +215,7 @@ async fn one_session_serializes_turns_and_attributes_chunks_per_conversation() {
     );
     assert!(!chunk_b.payload.to_string().contains("message for a"));
 
-    // Serialization: one session drives one turn at a time — the driver
+    // Serialization: one session drives one turn at a time, the driver
     // observed at most ONE prompt in flight across both conversations.
     // A wall-clock event-order proof cannot distinguish same-millisecond
     // events, an overlap counter can.
@@ -265,7 +265,7 @@ async fn two_peers_dispatch_in_parallel_without_wedging() {
     };
 
     // Blocking drivers: each turn holds until release_all(). Both
-    // prompts must be OUTSTANDING at once before either completes —
+    // prompts must be OUTSTANDING at once before either completes,
     // immediately-completing fakes would only prove distinct session
     // ids, not overlap.
     let codex = FakeDriver::new(Mode::BlockUntilReleased);
@@ -359,7 +359,7 @@ async fn two_peers_dispatch_in_parallel_without_wedging() {
 
 /// Guidance is claimed atomically: two concurrent turns in the SAME
 /// conversation partition the pending guidance, so the guidance rides
-/// exactly ONE prompt — never both.
+/// exactly ONE prompt, never both.
 #[tokio::test]
 async fn concurrent_turns_in_one_conversation_do_not_duplicate_guidance() {
     let store = Store::open_in_memory("dispatcher-guidance-race")
@@ -495,7 +495,7 @@ async fn concurrent_turns_in_one_conversation_do_not_duplicate_guidance() {
 
 /// Real stdio adapters send the terminal response BEFORE their trailing
 /// update. A chunk emitted just after the stop reason must still land
-/// in the feed — never silently dropped (the fixture models the real
+/// in the feed, never silently dropped (the fixture models the real
 /// ordering, which the in-memory fake previously reversed).
 #[tokio::test]
 async fn trailing_chunk_after_the_terminal_response_is_not_dropped() {
@@ -522,7 +522,7 @@ async fn trailing_chunk_after_the_terminal_response_is_not_dropped() {
     .await;
 }
 
-/// Every security gate precedes the prompt — the dispatched
+/// Every security gate precedes the prompt, the dispatched
 /// write, the cancel checks, the delivery gate, registration, the
 /// guidance claim, and the post-claim cancel check all commit before
 /// `dispatch.started` is recorded, and `dispatch.started` precedes
@@ -593,7 +593,7 @@ async fn every_gate_commits_before_the_prompt() {
     // The prompt is the terminal marker of the security sequence.
     driver.wait_for_prompt().await;
 
-    // By prompt time the started event must already be committed —
+    // By prompt time the started event must already be committed,
     // every gate runs before it, and it runs before the prompt.
     let events = store.events_since(&conversation, 0, 100).await.unwrap();
     assert!(

@@ -2,7 +2,7 @@
 //!
 //! The card declares `mtlsSecurityScheme` only when the surface is
 //! configured with [`A2aSurface::with_mtls`] (the certificate-stamped
-//! TLS transport) — a plaintext listener declares nothing, or clients
+//! TLS transport), a plaintext listener declares nothing, or clients
 //! would attempt mTLS against plaintext.
 
 use crate::PeerDecision;
@@ -19,7 +19,7 @@ use wrkspc_core::Store;
 /// The security-schemes map a card declares.
 type SecuritySchemes = std::collections::HashMap<String, a2a::SecurityScheme>;
 /// The security-requirements list a card declares (each entry maps the
-/// scheme id to its required scopes — empty for mTLS).
+/// scheme id to its required scopes, empty for mTLS).
 type SecurityRequirements = Vec<std::collections::HashMap<String, Vec<String>>>;
 
 /// The mTLS security-scheme pair the cards declare: the scheme object
@@ -58,7 +58,7 @@ fn supported_interfaces(base_url: &str) -> Vec<AgentInterface> {
     ]
 }
 
-/// The surface contract — the ONE list feeding the card, the handler's
+/// The surface contract, the ONE list feeding the card, the handler's
 /// content-type gate and the hub's acceptance parse. A text part
 /// declaring a media type off this list, or any non-text part, is
 /// refused loudly instead of silently dropped.
@@ -68,9 +68,9 @@ pub fn surface_contract() -> Vec<String> {
 
 /// Builds the hub's v1.0 agent card.
 ///
-/// * `base_url` — the externally reachable base URL (scheme + host + port),
+/// * `base_url`: the externally reachable base URL (scheme + host + port),
 ///   e.g. `https://hub.example:8443`. Interface URLs derive from it.
-/// * `mtls` — whether the served transport is the certificate-stamped TLS
+/// * `mtls`: whether the served transport is the certificate-stamped TLS
 ///   surface; when true the card declares `mtlsSecurityScheme` and its
 ///   security requirement (A2A v1.0 §4.5.6). A plaintext listener must
 ///   not declare it, or clients will attempt mTLS against plaintext.
@@ -123,7 +123,7 @@ pub fn build_agent_card(base_url: &str, mtls: bool) -> AgentCard {
 /// enrolled peer, served by the hub under `/peers/{peer}/agent-card.json`.
 ///
 /// The hub holds the peer's A2A identity, so the card describes the
-/// peer but points delegation at the hub itself — same interfaces and
+/// peer but points delegation at the hub itself, same interfaces and
 /// same security schemes as the hub card (the `mtlsSecurityScheme`
 /// declaration follows the hub card's `mtls` flag). Read-only
 /// discovery; capability claims stay minimal.
@@ -133,9 +133,9 @@ pub fn build_agent_card(base_url: &str, mtls: bool) -> AgentCard {
 /// on every presence write) stays on the roster surface, which already
 /// carries it for authenticated reads.
 ///
-/// * `base_url` — the hub's base URL (the card's interface target).
-/// * `entry` — the roster row for the peer.
-/// * `mtls` — whether the hub's TLS surface serves the card.
+/// * `base_url`: the hub's base URL (the card's interface target).
+/// * `entry`: the roster row for the peer.
+/// * `mtls`: whether the hub's TLS surface serves the card.
 pub fn build_peer_card(base_url: &str, entry: &wrkspc_core::RosterEntry, mtls: bool) -> AgentCard {
     let (security_schemes, security_requirements) = security_declaration(mtls);
     AgentCard {
@@ -178,14 +178,14 @@ pub fn build_peer_card(base_url: &str, entry: &wrkspc_core::RosterEntry, mtls: b
 pub struct A2aSurface {
     store: Store,
     /// Whether the served transport is the certificate-stamped TLS
-    /// surface — the card declares `mtlsSecurityScheme` only then.
+    /// surface, the card declares `mtlsSecurityScheme` only then.
     mtls: bool,
 }
 
 impl A2aSurface {
     /// Builds the surface over a wrkspc store.
     ///
-    /// * `store` — the transactional store (shared with the dispatcher).
+    /// * `store`: the transactional store (shared with the dispatcher).
     pub fn new(store: Store) -> Self {
         Self { store, mtls: false }
     }
@@ -201,9 +201,9 @@ impl A2aSurface {
 
     /// Serves on `listener` until `shutdown` resolves.
     ///
-    /// * `listener` — a bound TCP listener (tests bind port 0 to discover
+    /// * `listener`: a bound TCP listener (tests bind port 0 to discover
     ///   the address; production binds the configured addr).
-    /// * `shutdown` — a future that ends serving when it resolves.
+    /// * `shutdown`: a future that ends serving when it resolves.
     ///
     /// # Returns
     ///
@@ -248,22 +248,22 @@ impl A2aSurface {
     /// bind the header back to enrolment records, never trusting
     /// client-asserted identity.
     ///
-    /// * `listener` — a bound TCP listener.
-    /// * `acceptor` — a configured [`tokio_rustls::TlsAcceptor`]; require
+    /// * `listener`: a bound TCP listener.
+    /// * `acceptor`: a configured [`tokio_rustls::TlsAcceptor`]; require
     ///   client certificates via rustls `WebPkiClientVerifier` for mTLS,
     ///   or build one with `allow_unauthenticated()` to request them
     ///   without requiring them (the hub's browser-bearing surface).
-    /// * `base_url` — the externally reachable base URL with scheme
+    /// * `base_url`: the externally reachable base URL with scheme
     ///   (e.g. `https://hub.example:8443`); the agent card derives from
     ///   it, so it must match the served transport. The card always
     ///   declares `mtlsSecurityScheme` here: this transport IS the
     ///   certificate-stamped TLS surface, regardless of the
     ///   [`A2aSurface::with_mtls`] flag (callers cannot serve mTLS
     ///   while advertising a plaintext card).
-    /// * `shutdown` — a future that ends serving when it resolves.
-    /// * `resolve_peer` — per-connection policy over the peer
+    /// * `shutdown`: a future that ends serving when it resolves.
+    /// * `resolve_peer`: per-connection policy over the peer
     ///   certificate chain.
-    /// * `decorate` — an optional router transformation applied once
+    /// * `decorate`: an optional router transformation applied once
     ///   before serving (e.g. the hub's acceptance middleware); pass the
     ///   identity function for the bare surface.
     ///
@@ -347,9 +347,9 @@ impl A2aSurface {
                             .unwrap_or_default();
                         // The stamp set is ONE identity decision: a
                         // Stamped verdict carries the peer identity AND
-                        // its serial together. Unstamped — including a
+                        // its serial together. Unstamped, including a
                         // CA-issued certificate the policy refuses to
-                        // stamp — carries NEITHER: a serial without the
+                        // stamp, carries NEITHER: a serial without the
                         // identity would let per-request gates read a
                         // revoked cert as attributed while the request
                         // itself stayed anonymous.
@@ -374,7 +374,7 @@ impl A2aSurface {
                         // Stamp the verified identity and serial onto every
                         // request this connection makes; handlers trust these
                         // headers over anything the client asserts in the
-                        // payload. Unstamped connections carry neither — and
+                        // payload. Unstamped connections carry neither, and
                         // any client-supplied stamp is removed FIRST, so a
                         // cert-less connection can never forge the peer
                         // identity this surface enforces. The request is
@@ -388,7 +388,7 @@ impl A2aSurface {
                                     // The identities come from verified cert
                                     // SANs; a header-parse failure here would
                                     // be a bug, and dropping the header fails
-                                    // CLOSED — the request is then anonymous
+                                    // CLOSED, the request is then anonymous
                                     // and the peer-stamp middleware denies it.
                                     if let Some(identity) = &identity
                                         && let Ok(value) = identity.parse::<hyper::header::HeaderValue>()
@@ -436,7 +436,7 @@ impl A2aSurface {
     /// serve the same routers over their own transport (e.g. a TLS
     /// accept loop); consumes the surface.
     ///
-    /// * `base_url` — the externally reachable base URL with scheme; the
+    /// * `base_url`: the externally reachable base URL with scheme; the
     ///   agent card derives its interface URLs from it.
     ///
     /// # Returns
@@ -448,11 +448,11 @@ impl A2aSurface {
             WrkspcTaskStore::new(self.store.clone()),
         )
         // The handler enforces the same surface contract the
-        // cards advertise — a declared media type off the list is
+        // cards advertise, a declared media type off the list is
         // refused on the A2A leg, matching the hub's own parse.
         .with_default_input_modes(surface_contract());
         // Subscribe tail-tails the store when no execution is
-        // active — the documented streaming-results transport.
+        // active, the documented streaming-results transport.
         let handler = Arc::new(crate::WrkspcRequestHandler::new(inner, self.store.clone()));
         let card_producer = Arc::new(StaticAgentCard::new(build_agent_card(base_url, self.mtls)));
 
@@ -507,11 +507,11 @@ pub async fn strip_forged_identity_headers(
 
 /// Extracts `CN` + DNS SANs from a DER certificate for LOG/display
 /// attribution only. This string must never participate in identity
-/// or authorization decisions — the CN is free text chosen by the CA
+/// or authorization decisions, the CN is free text chosen by the CA
 /// issuer and can carry `SAN=` markers; the stamped identity is
 /// [`host_identity`], built from the parsed SAN extension alone.
 ///
-/// * `cert` — a leaf certificate in DER form.
+/// * `cert`: a leaf certificate in DER form.
 ///
 /// # Returns
 ///
@@ -553,14 +553,14 @@ pub fn peer_identity(cert: &rustls_pki_types::CertificateDer<'_>) -> Option<Stri
 ///
 /// The TLS accept loop stamps this value alone as `x-wrkspc-peer`;
 /// downstream handlers treat the header as the authenticated host.
-/// A certificate without a DNS SAN — or with MORE than one, which is
-/// ambiguous (a CA-issued leaf can list several hosts) — yields
+/// A certificate without a DNS SAN, or with MORE than one, which is
+/// ambiguous (a CA-issued leaf can list several hosts), yields
 /// `None`: the connection is served unstamped and the stamp gate
 /// keeps it off the A2A routes (fail-closed: the CN alone is never
 /// an identity, and neither is whichever SAN the CA happened to list
 /// first).
 ///
-/// * `cert` — a leaf certificate in DER form.
+/// * `cert`: a leaf certificate in DER form.
 ///
 /// # Returns
 ///
@@ -589,11 +589,11 @@ pub fn host_identity(cert: &rustls_pki_types::CertificateDer<'_>) -> Option<Stri
 /// Reads the leaf serial as lowercase hex, normalized to match revoke
 /// records: DER INTEGER serials with the high bit set carry a leading
 /// `0x00` that `step`/`openssl` omit, so whole leading zero BYTES are
-/// stripped — never nibbles. The result stays even-length, so a
+/// stripped, never nibbles. The result stays even-length, so a
 /// serial like `0x0A` exports as `"0a"`, the exact form an
 /// openssl-style `serial=0A` deny record string-matches.
 ///
-/// * `cert` — a leaf certificate in DER form.
+/// * `cert`: a leaf certificate in DER form.
 ///
 /// # Returns
 ///
@@ -645,7 +645,7 @@ mod tests {
         CertificateDer::from(leaf.der().to_vec())
     }
 
-    /// H-1: the authorization identity is the parsed DNS SAN alone —
+    /// The authorization identity is the parsed DNS SAN alone,
     /// CN text carrying a `SAN=` marker can never override it.
     #[test]
     fn host_identity_is_the_parsed_san_never_cn_text() {
@@ -670,7 +670,7 @@ mod tests {
 
     /// A certificate without a DNS SAN has no host identity: it is
     /// served unstamped and the stamp gate keeps it off the A2A routes
-    /// (fail-closed — the CN alone is never an identity).
+    /// (fail-closed, the CN alone is never an identity).
     #[test]
     fn cert_without_dns_san_has_no_host_identity() {
         let mut params = CertificateParams::new(Vec::new()).unwrap();

@@ -4,7 +4,7 @@
 //! plaintext on disk. On macOS it lives in the user's login Keychain
 //! (encrypted at rest, OS-managed ACLs). Other platforms fall back to
 //! a 0600 token file next to the database until a platform store lands
-//! (Windows: Credential Manager; Linux: secret service) — the trait
+//! (Windows: Credential Manager; Linux: secret service), the trait
 //! seam exists so those arrive as new implementations.
 
 use std::path::Path;
@@ -50,7 +50,7 @@ pub fn platform_store() -> Box<dyn TokenStore> {
 
 /// Runs a blocking platform-store operation with a bounded wait. A
 /// pending macOS keychain approval dialog blocks the underlying call
-/// indefinitely; that must surface as a fast, loud failure — never a
+/// indefinitely; that must surface as a fast, loud failure, never a
 /// silently hung node startup or CLI.
 ///
 /// `label` is what was being attempted (for the timeout message);
@@ -62,7 +62,7 @@ pub fn platform_store() -> Box<dyn TokenStore> {
 /// a started blocking task cannot be aborted and the runtime would
 /// otherwise wait on it indefinitely at shutdown, defeating the
 /// service's retry loop. The error is reported and the process exits
-/// immediately — the service manager restarts it, and the next start
+/// immediately, the service manager restarts it, and the next start
 /// re-uses the now-answered dialog.
 async fn bounded_store_op<T, F>(label: &str, operation: F) -> Result<T, String>
 where
@@ -79,7 +79,7 @@ where
         Ok(Err(join_error)) => Err(format!("{label} failed: {join_error}")),
         Err(_) => {
             tracing::error!(
-                "{label} timed out — a macOS keychain approval dialog may be pending; answer it or set WRKSPC_UI_TOKEN; exiting so the service can restart"
+                "{label} timed out; a macOS keychain approval dialog may be pending; answer it or set WRKSPC_UI_TOKEN; exiting so the service can restart"
             );
             // Flush the tracing layer so the message survives the exit.
             std::thread::sleep(std::time::Duration::from_millis(200));
@@ -90,7 +90,7 @@ where
 
 /// Reads the operator token from an explicit file (the deploy wrapper's
 /// tmpfs handoff). Read-only and fail-closed: a missing file, an empty
-/// file, a symlink, or a non-regular file is an error — never a silent
+/// file, a symlink, or a non-regular file is an error, never a silent
 /// token generation, so a restart cannot invent a credential the
 /// wrapper did not supply.
 ///
@@ -105,7 +105,7 @@ pub async fn resolve_ui_token_from_file(path: &Path) -> Result<String, String> {
         .map_err(|e| format!("cannot stat token file {}: {e}", path.display()))?;
     if meta.file_type().is_symlink() || !meta.is_file() {
         return Err(format!(
-            "token file {} is not a regular file — refusing to read it",
+            "token file {} is not a regular file: refusing to read it",
             path.display()
         ));
     }
@@ -115,7 +115,7 @@ pub async fn resolve_ui_token_from_file(path: &Path) -> Result<String, String> {
     let token = token.trim().to_string();
     if token.is_empty() {
         return Err(format!(
-            "token file {} is empty — refusing to generate a replacement",
+            "token file {} is empty: refusing to generate a replacement",
             path.display()
         ));
     }
@@ -223,7 +223,7 @@ pub async fn resolve_ui_token(
     .await?;
     // A concurrent first-start may have won the create race: the
     // STORED value is the credential the UI will accept, so it is
-    // what this caller reports (CU-02 — every caller agrees on one
+    // what this caller reports (CU-02, every caller agrees on one
     // stable value).
     let account = token_account(identity, db)?;
     if let Some(existing) =
@@ -238,7 +238,7 @@ pub async fn resolve_ui_token(
 ///
 /// macOS: the Keychain account named for the node (`wrkspc.<node>`).
 /// Non-macOS: the 0600 token file next to the database, keyed by its
-/// CANONICAL path — the same key `wrkspc ui-token` reads. Keying the
+/// CANONICAL path, the same key `wrkspc ui-token` reads. Keying the
 /// node side by another string (the node identity) split the two, and
 /// `wrkspc ui-token` reported no token for a node that just stored one.
 ///
@@ -287,7 +287,7 @@ pub fn ui_token_account(identity: &str) -> String {
 /// `wrkspc ui-token`: copies the operator UI token to the clipboard from
 /// the platform secret store. macOS: reads the Keychain and pipes the
 /// token into `pbcopy` via stdin (never a process argument), then clears
-/// the clipboard after 30 seconds — and only when it still holds the
+/// the clipboard after 30 seconds, and only when it still holds the
 /// token. Runs with NO arguments normally (the stored token is found in
 /// the keychain); `--node <name>` picks one explicitly when several
 /// nodes have tokens. `--file <path>` reads an explicit token file (the
@@ -317,7 +317,7 @@ pub async fn run_ui_token(
         {
             let scheduled = copy_to_clipboard(&token)?;
             println!(
-                "token from {} copied to the clipboard — {}; paste it into the wrkspc login screen",
+                "token from {} copied to the clipboard: {}; paste it into the wrkspc login screen",
                 path.display(),
                 clear_promise(scheduled)
             );
@@ -332,7 +332,7 @@ pub async fn run_ui_token(
     }
     // The environment override has the SAME precedence here as at
     // runtime (CU-06): with WRKSPC_UI_TOKEN set, that token is the
-    // active credential and is copied/reported AS SUCH — the stored
+    // active credential and is copied/reported AS SUCH, the stored
     // entry is never presented as authoritative, and the override is
     // never written into persistent storage as a side effect.
     if let Some(override_token) = std::env::var("WRKSPC_UI_TOKEN")
@@ -343,7 +343,7 @@ pub async fn run_ui_token(
         {
             let scheduled = copy_to_clipboard(&override_token)?;
             println!(
-                "the active token (from WRKSPC_UI_TOKEN) was copied to the clipboard — {}",
+                "the active token (from WRKSPC_UI_TOKEN) was copied to the clipboard: {}",
                 clear_promise(scheduled)
             );
         }
@@ -368,10 +368,10 @@ pub async fn run_ui_token(
             platform_store().load(&account_for_load)
         })
         .await?
-        .ok_or_else(|| format!("no UI token stored for {} — start the node first", account))?;
+        .ok_or_else(|| format!("no UI token stored for {}: start the node first", account))?;
         let scheduled = copy_to_clipboard(&token)?;
         println!(
-            "token copied to the clipboard — {}; paste it into the wrkspc login screen",
+            "token copied to the clipboard: {}; paste it into the wrkspc login screen",
             clear_promise(scheduled)
         );
     }
@@ -385,7 +385,7 @@ pub async fn run_ui_token(
         .is_none()
         {
             return Err(format!(
-                "no UI token stored at {account} — a wrapper-managed deployment seals the credential on the host (tpm2 unseal to a tmpfs mount); otherwise start the node first, or read an explicit token file with `wrkspc ui-token --file <path>`"
+                "no UI token stored at {account}: a wrapper-managed deployment seals the credential on the host (tpm2 unseal to a tmpfs mount); otherwise start the node first, or read an explicit token file with `wrkspc ui-token --file <path>`"
             )
             .into());
         }
@@ -402,12 +402,12 @@ fn clear_promise(scheduled: bool) -> &'static str {
     if scheduled {
         "it clears itself in 30s (only if it's still the token)"
     } else {
-        "NOTE: the automatic 30s clear could not be scheduled — clear the clipboard manually after pasting"
+        "NOTE: the automatic 30s clear could not be scheduled: clear the clipboard manually after pasting"
     }
 }
 
 /// Copies a token into the pasteboard through `pbcopy` and schedules
-/// the 30-second self-clear — reporting the ACTUAL outcomes (CU-07):
+/// the 30-second self-clear, reporting the ACTUAL outcomes (CU-07):
 /// a failing copy is an error, and the caller learns whether the
 /// self-clear was actually scheduled.
 #[cfg(target_os = "macos")]
@@ -430,10 +430,10 @@ fn copy_to_clipboard(token: &str) -> Result<bool, Box<dyn std::error::Error>> {
     drop(stdin);
     let status = child.wait()?;
     if !status.success() {
-        return Err(format!("pbcopy failed with {status} — the token was NOT copied").into());
+        return Err(format!("pbcopy failed with {status}: the token was NOT copied").into());
     }
     // The clearer only wipes the clipboard when it still holds OUR
-    // token — anything the operator copied after the token stays
+    // token, anything the operator copied after the token stays
     // untouched. The token rides the pipe (never an argv, never a
     // temp file): the child sleeps 30s, then compares the current
     // pasteboard against the pipe and clears only on a match.
@@ -452,14 +452,14 @@ fn copy_to_clipboard(token: &str) -> Result<bool, Box<dyn std::error::Error>> {
                 && stdin.write_all(token.as_bytes()).is_err()
             {
                 tracing::warn!(
-                    "could not hand the token to the clipboard clearer — the clipboard will not self-clear"
+                    "could not hand the token to the clipboard clearer: the clipboard will not self-clear"
                 );
                 return Ok(false);
             }
             Ok(true)
         }
         Err(error) => {
-            tracing::warn!(%error, "could not schedule the clipboard clearer — the clipboard will not self-clear");
+            tracing::warn!(%error, "could not schedule the clipboard clearer: the clipboard will not self-clear");
             Ok(false)
         }
     }
@@ -490,7 +490,7 @@ async fn resolve_ui_token_account(
             .await?
             .as_slice()
         {
-            [] => Err("no wrkspc UI token stored — start the node first".to_string()),
+            [] => Err("no wrkspc UI token stored: start the node first".to_string()),
             [single] => Ok(single.clone()),
             many => Err(multiple_nodes_usage(many)),
         },
@@ -499,7 +499,7 @@ async fn resolve_ui_token_account(
 
 /// The multiple-nodes guidance: one line per candidate account so the
 /// operator can copy a name verbatim into `--node`. Built with real
-/// newlines — the caller renders it through the CLI's Display error
+/// newlines, the caller renders it through the CLI's Display error
 /// path, never a Debug dump that would escape them.
 #[cfg(target_os = "macos")]
 fn multiple_nodes_usage(accounts: &[String]) -> String {
@@ -642,7 +642,7 @@ impl TokenStore for FileStore {
         let path = std::path::PathBuf::from(account);
         // The audited helper (CU-02): symlinks refused, foreign
         // owners refused, permissive modes tightened, read errors
-        // reported — never folded into "absent, generate".
+        // reported, never folded into "absent, generate".
         crate::util::load_existing_token_sync(&path)
     }
 
@@ -650,7 +650,7 @@ impl TokenStore for FileStore {
         let path = std::path::PathBuf::from(account);
         // Reuse the audited create path (CU-02): O_NOFOLLOW, 0600 at
         // open, synced before returning, symlink/owner/mode policy on
-        // the pre-existing file; an existing stable value WINS — the
+        // the pre-existing file; an existing stable value WINS, the
         // store never rotates a token another caller already wrote.
         // The settling read tolerates a concurrent creator's
         // publication window (file exists, bytes not yet written).
@@ -690,7 +690,7 @@ impl TokenStore for FileStore {
                     Ok(())
                 } else {
                     Err(format!(
-                        "token file {path:?} appeared during creation — refusing to rotate it"
+                        "token file {path:?} appeared during creation: refusing to rotate it"
                     ))
                 }
             }
@@ -713,7 +713,7 @@ mod tests {
     use super::resolve_ui_token;
     use std::path::PathBuf;
 
-    /// The multiple-nodes guidance must render as REAL lines — one
+    /// The multiple-nodes guidance must render as REAL lines, one
     /// bare account name per line, no escaped newlines, every name
     /// present verbatim (the regression this pins: Debug-formatting the
     /// error escapes the newlines into one quoted line).
@@ -782,7 +782,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// An explicit token file outranks the platform store — the
+    /// An explicit token file outranks the platform store, the
     /// wrapper's tmpfs handoff is the deployment's chosen credential,
     /// never a fallback behind a stored one.
     #[tokio::test]

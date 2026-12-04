@@ -2,7 +2,7 @@
 # Docs: https://docs.github.com/code-security/dependabot/dependabot-version-updates
 version: 2
 updates:
-  # Rust crates — the Cargo workspace at the repository root. The
+  # Rust crates, the Cargo workspace at the repository root. The
   # sqlx dependency is pinned to an upstream git revision until the
   # patched libsqlite3-sys ships in a release; Dependabot does not
   # touch git-sourced dependencies, so that pin stays operator-owned.
@@ -24,7 +24,7 @@ updates:
           - minor
           - patch
 
-  # GitHub Actions — workflows and the local composite action pin
+  # GitHub Actions, workflows and the local composite action pin
   # third-party actions to commit SHAs; Dependabot keeps those SHAs
   # current and annotates each bump with the human-readable version.
   - package-ecosystem: github-actions

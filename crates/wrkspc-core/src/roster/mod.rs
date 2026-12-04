@@ -3,7 +3,7 @@
 //!
 //! The hub's `presence` rows are fed by node reports over the stamped
 //! transport; `peers` stays authoritative for identity fields
-//! (name/class/host), and `roster` is the materialized read shape —
+//! (name/class/host), and `roster` is the materialized read shape,
 //! derived on the hub from `peers JOIN presence`, mirrored verbatim on
 //! nodes so harness-facing reads (MCP `list-peers`, UI) see one shape
 //! in both roles.
@@ -61,7 +61,7 @@ pub struct RosterEntry {
     pub state: String,
     /// When the row last changed (RFC 3339).
     pub updated_at: String,
-    /// When the peer was enrolled — how long this entry has existed
+    /// When the peer was enrolled, how long this entry has existed
     /// (RFC 3339). Joined from `peers`, which owns the value; the roster
     /// mirror never duplicates it.
     pub enrolled_at: String,
@@ -82,7 +82,7 @@ pub enum PeerStatus {
 }
 
 /// One moderation audit row: a cohort action with its actor and
-/// before/after values. Deliberately has no foreign key on `peer_id` —
+/// before/after values. Deliberately has no foreign key on `peer_id`,
 /// the audit must survive a soft-forgotten (or ever-deleted) peer.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, sqlx::FromRow)]
 pub struct ModerationEvent {
@@ -106,7 +106,7 @@ pub struct ModerationEvent {
 impl PeerStatus {
     /// Parses a status string, rejecting unknown values.
     ///
-    /// * `value` — the status string (`enrolled`, `booted`, `banned`).
+    /// * `value`: the status string (`enrolled`, `booted`, `banned`).
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "enrolled" => Some(Self::Enrolled),
@@ -136,7 +136,7 @@ impl PeerStatus {
 /// The string form is the store's persisted status; this is the single
 /// policy expression every ejection check routes through.
 ///
-/// * `value` — the status string (`enrolled`, `booted`, `banned`).
+/// * `value`: the status string (`enrolled`, `booted`, `banned`).
 pub fn status_is_ejected(value: &str) -> bool {
     PeerStatus::parse(value).is_some_and(PeerStatus::is_ejected)
 }
@@ -147,7 +147,7 @@ pub enum PresenceOutcome {
     /// The row was inserted or its state updated.
     Updated,
     /// The peer already belongs to a different host; the presenting
-    /// host may not claim it (acceptance's enrolment rule — host
+    /// host may not claim it (acceptance's enrolment rule, host
     /// cutover stays the explicit operator path).
     HostConflict { owner_host: String },
     /// The peer has been booted or banned by the operator; enrolment
@@ -158,7 +158,7 @@ pub enum PresenceOutcome {
 /// How long a presence report stays authoritative, in seconds.
 ///
 /// The node reports every five seconds, so a report older than this means the
-/// peer stopped reporting — it is not connected, whatever its last message
+/// peer stopped reporting, it is not connected, whatever its last message
 /// said. Without this every peer that ever ran stays green forever and the
 /// cohort fills with entries that look live but are long gone.
 const PRESENCE_STALE_SECS: i64 = 30;

@@ -49,15 +49,15 @@ assumed.
 ```text
 1. operator posts (or a peer sends over A2A)
         ↓
-2. hub commits: message, recipients, routing — one transaction, plus
+2. hub commits: message, recipients, routing in one transaction, plus
    a durable fan-out obligation for each recipient host
         ↓
 3. delivery task queued per recipient (a partial fan-out is repaired
-   at startup — replay never silently skips it)
+   at startup; replay never silently skips it)
         ↓
 4. node polls its queue, claims (fence-gated), mirrors, records
         ↓
-5. node acks right after mirroring — the ack is a durable handoff
+5. node acks right after mirroring. The ack is a durable handoff
    RECEIPT, and the hub marks the delivery delivered
         ↓
 6. independently, the node spawns the harness adapter, the turn runs,

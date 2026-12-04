@@ -1,6 +1,6 @@
 //! Fresh-store startup invariant: the node must never fabricate
 //! conversations at boot. Rooms exist only when explicitly requested
-//! through the hub — this pins the removal of the auto-created starter
+//! through the hub, this pins the removal of the auto-created starter
 //! room, whose presence confused the local surface against the hub's
 //! authority.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

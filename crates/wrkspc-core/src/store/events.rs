@@ -61,7 +61,7 @@ impl Store {
     }
 
     /// Appends an event, asserting the writer's conversation
-    /// membership INSIDE the same transaction as the insert — a peer
+    /// membership INSIDE the same transaction as the insert, a peer
     /// kicked between a separate check and the write can never commit
     /// a feed event it is no longer allowed to write.
     ///
@@ -105,7 +105,7 @@ impl Store {
 
     /// Reads events after a cursor, asserting the reader's
     /// conversation membership INSIDE the same transaction as the
-    /// read — a peer kicked between a separate check and the read can
+    /// read, a peer kicked between a separate check and the read can
     /// never observe one page of events.
     ///
     /// Identical row shape, ordering and clamp to
@@ -191,7 +191,7 @@ impl Store {
         for r in rows {
             let payload: String = r.get("payload");
             // A corrupt payload must surface as a decode error, never
-            // as a genuine-Null feed event — silent Null makes
+            // as a genuine-Null feed event, silent Null makes
             // corruption indistinguishable from a real null payload
             // downstream.
             let payload: serde_json::Value = payload

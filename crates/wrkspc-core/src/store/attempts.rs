@@ -126,7 +126,7 @@ impl Store {
 
         // Session-wide quarantine: an unresolved (unknown) attempt on
         // ANY intent for this recipient blocks new work for the whole
-        // recipient — the prior turn's side effects are undeterminable
+        // recipient, the prior turn's side effects are undeterminable
         // and must not overlap with new execution. The barrier is
         // durable (attempt rows survive restart) and released only by
         // operator reconciliation.
@@ -176,7 +176,7 @@ impl Store {
             }
         }
 
-        // Gate at the claim — the moderation linearization point: an
+        // Gate at the claim, the moderation linearization point: an
         // active pause/hold/block fence, a held/blocked/expired
         // recipient delivery state, or an ejected recipient peer each
         // block the claim in this transaction. Enumeration is not the
@@ -231,12 +231,12 @@ impl Store {
     }
 
     /// Records a delivery fence-ack: the recipient's node durably
-    /// recorded the delivery locally (D-6 A2 contract — the ack rides
+    /// recorded the delivery locally (D-6 A2 contract, the ack rides
     /// the delivery task to terminal). Idempotent: a delivery already
     /// marked `delivered` acks again without error.
     ///
-    /// * `message_id` — the hub-committed message.
-    /// * `peer_id` — the recipient whose delivery is acked.
+    /// * `message_id`: the hub-committed message.
+    /// * `peer_id`: the recipient whose delivery is acked.
     ///
     /// # Errors
     ///
@@ -255,8 +255,8 @@ impl Store {
 
     async fn mark_delivered_inner(&self, message_id: &str, peer_id: &str) -> Result<()> {
         // `dispatched` is an attempt/intent state, never a delivery
-        // state — the recipient CHECK admits only stored/held/eligible/
-        // delivered/blocked/expired — so naming it here was a dead arm.
+        // state, the recipient CHECK admits only stored/held/eligible/
+        // delivered/blocked/expired, so naming it here was a dead arm.
         let result = sqlx::query(
             "UPDATE message_recipients SET delivery_state = 'delivered'
              WHERE message_id = ? AND peer_id = ?
@@ -497,7 +497,7 @@ impl Store {
             return Ok(()); // idempotent re-emission
         }
         // Terminal states are immutable; unknown is likewise closed to
-        // this path — its outcome is undetermined and only the
+        // this path, its outcome is undetermined and only the
         // operator's explicit reconciliation may resolve it.
         if current == "completed"
             || current == "failed"
@@ -544,7 +544,7 @@ impl Store {
     /// attempt (restart reconciliation only enumerates open attempts,
     /// so a stranded claim would never be delivered or released).
     ///
-    /// * `guidance_ids` — the guidance rows this turn consumed; empty
+    /// * `guidance_ids`: the guidance rows this turn consumed; empty
     ///   is a no-op.
     ///
     /// # Errors
@@ -592,11 +592,11 @@ impl Store {
     /// deliverable once the gate clears.
     ///
     /// Unlike [`Store::mark_terminal`] with
-    /// `Canceled`, the intent is NOT terminal — a gate is not an
+    /// `Canceled`, the intent is NOT terminal, a gate is not an
     /// operator cancellation, and the delivery must not be lost.
     ///
-    /// * `attempt_id` — the gated attempt.
-    /// * `reason` — the recorded gate description.
+    /// * `attempt_id`: the gated attempt.
+    /// * `reason`: the recorded gate description.
     ///
     /// # Errors
     ///

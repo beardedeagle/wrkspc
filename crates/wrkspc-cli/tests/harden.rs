@@ -6,8 +6,8 @@
 //! The guard LOWERS `RLIMIT_CORE` irreversibly (a zeroed `rlim_max`
 //! cannot be raised back), so the parent test process never installs
 //! it: the check runs in a re-exec'd child of this test binary instead,
-//! and every other test in this binary — plus any child process they
-//! spawn — keeps its normal core limit.
+//! and every other test in this binary, plus any child process they
+//! spawn, keeps its normal core limit.
 
 #![cfg(unix)]
 #![allow(
@@ -25,7 +25,7 @@ use wrkspc_cli::harden::forbid_core_dumps;
 /// installs the guard.
 const CHILD_PROBE_ENV: &str = "WRKSPC_HARDEN_CHILD_PROBE";
 
-// The guard zeroes the core-dump limit, and re-running it is a no-op —
+// The guard zeroes the core-dump limit, and re-running it is a no-op,
 // verified in a CHILD process, because the parent (this test binary)
 // must not permanently lose its own core dumps.
 #[test]
@@ -47,7 +47,7 @@ fn forbid_core_dumps_zeroes_the_limit() {
 // the guard and asserts the limits, so the irreversible mutation is
 // confined to a process that exits immediately after. A plain
 // `cargo test` run reaches this test without the marker env and skips
-// it — the probe is meaningless in the parent process.
+// it, the probe is meaningless in the parent process.
 #[test]
 fn harden_child_probe() {
     if std::env::var_os(CHILD_PROBE_ENV).is_none() {

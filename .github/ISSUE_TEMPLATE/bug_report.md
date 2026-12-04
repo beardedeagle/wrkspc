@@ -16,7 +16,7 @@ A clear description of the bug and what you expected instead.
 2.
 3.
 
-A minimal repro — a failing input or a short command sequence — is the
+A minimal repro (a failing input or a short command sequence) is the
 fastest path to a fix.
 
 ## Environment
@@ -29,5 +29,5 @@ fastest path to a fix.
 ## Logs or output
 
 Paste any relevant error output. Redact anything sensitive from your
-own environment first — the feed never carries credentials, and
+own environment first, the feed never carries credentials, and
 neither should your report.

@@ -3,9 +3,9 @@
 //! The executor records acceptance as a `submitted` status update (a
 //! continuation keeps its existing non-terminal state) and ends its event
 //! stream WITHOUT a terminal event, so the task persists in its
-//! non-terminal state. Execution state is driven by the dispatcher
-//! (unit 5): a completed turn is never claimed as task success (D-3
-//! predicate).
+//! non-terminal state. Execution state is driven by the dispatcher:
+//! a completed turn is never claimed as task success (the task's own
+//! error predicate is the only terminal trigger).
 
 use a2a::event::StreamResponse;
 use a2a::{A2AError, Message, Part, Role, Task, TaskState, TaskStatus, TaskStatusUpdateEvent};
@@ -23,7 +23,7 @@ pub struct WrkspcExecutor {
 impl WrkspcExecutor {
     /// Builds the executor over the shared store.
     ///
-    /// * `store` — the transactional store (shared with the fan-out and
+    /// * `store`: the transactional store (shared with the fan-out and
     ///   moderation paths).
     pub fn new(store: Store) -> Self {
         Self { store }
@@ -31,16 +31,16 @@ impl WrkspcExecutor {
 }
 
 /// Cancels the wrkspc-side work a task's delivery envelope describes:
-/// the A2A task row is not the execution — the cancel must reach the
+/// the A2A task row is not the execution, the cancel must reach the
 /// queued intent or the in-flight attempt (H-cancel propagation).
 ///
-/// * `store` — the store the delivery lives in.
-/// * `task_id` — the A2A task being canceled.
+/// * `store`: the store the delivery lives in.
+/// * `task_id`: the A2A task being canceled.
 ///
 /// # Returns
 ///
 /// Ok when the cancel reached the work (or there is no envelope/intent
-/// to cancel — the row-level cancel still applies), an internal error
+/// to cancel, the row-level cancel still applies), an internal error
 /// only when the cancel could not be performed.
 pub(crate) async fn cancel_enveloped_work(store: &Store, task_id: &str) -> Result<(), A2AError> {
     let Some(row) = store
@@ -51,7 +51,7 @@ pub(crate) async fn cancel_enveloped_work(store: &Store, task_id: &str) -> Resul
         // The row-level cancel below reports the not-found verdict.
         return Ok(());
     };
-    // The typed envelope — a blob without one carries nothing to
+    // The typed envelope, a blob without one carries nothing to
     // cancel.
     let Some(envelope) = wrkspc_core::DeliveryEnvelope::from_task_json(&row.task_json) else {
         return Ok(());
@@ -71,7 +71,7 @@ pub(crate) async fn cancel_enveloped_work(store: &Store, task_id: &str) -> Resul
             "a2a cancel requested on the in-flight attempt"
         ),
         // Already terminal or no intent row: the cancel is idempotent
-        // or has nothing to reach — proceed to the row-level cancel.
+        // or has nothing to reach, proceed to the row-level cancel.
         Err(
             wrkspc_core::StoreError::IntentTerminal { .. }
             | wrkspc_core::StoreError::NotFound { .. },
@@ -137,7 +137,7 @@ impl AgentExecutor for WrkspcExecutor {
             "a2a task accepted; execution pending wrkspc routing"
         );
         // A2A v1.0 §3.1.2: the stream MUST begin with the Task object. The
-        // SDK does not synthesize it for fresh executions — the executor
+        // SDK does not synthesize it for fresh executions, the executor
         // emits the snapshot itself, then ends. No terminal event: the
         // task persists in its non-terminal state; the dispatcher drives
         // it onward.
@@ -158,8 +158,8 @@ impl AgentExecutor for WrkspcExecutor {
             history.push(current.clone());
         }
         // A continuation preserves only the states a task can actually
-        // progress THROUGH — Working, InputRequired (awaiting approval),
-        // AuthRequired — instead of resetting a progressing task to
+        // progress THROUGH. Working, InputRequired (awaiting approval),
+        // AuthRequired, instead of resetting a progressing task to
         // Submitted. Everything else falls back to Submitted:
         // `Unspecified` is the reserved zero value the wire mapping
         // must never re-emit (state_mapping.rs), and a terminal record
@@ -207,7 +207,7 @@ impl AgentExecutor for WrkspcExecutor {
             cancel_enveloped_work(&store, &task_id).await?;
 
             // Then persist the row-level terminal state, preserving the
-            // record (envelope, history, metadata survive — H-13).
+            // record (envelope, history, metadata survive).
             let current = store
                 .task_get(&task_id)
                 .await
@@ -216,7 +216,7 @@ impl AgentExecutor for WrkspcExecutor {
             let mut snapshot: serde_json::Value = serde_json::from_str(&current.task_json)
                 .map_err(|error| A2AError::internal(error.to_string()))?;
             // A malformed stored blob (not an object) is a store
-            // invariant break — error out, never panic on index
+            // invariant break, error out, never panic on index
             // assignment into a non-object value.
             let snapshot = snapshot
                 .as_object_mut()

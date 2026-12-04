@@ -49,7 +49,7 @@ impl Drop for FakePath {
 }
 
 /// CU-01: a Keychain operation that outlives the 10s bound must not
-/// keep the PROCESS alive — the CLI exits (non-zero) well before the
+/// keep the PROCESS alive, the CLI exits (non-zero) well before the
 /// blocking call would finish, so a service manager can restart it.
 /// The blocking seam is compiled into debug builds only
 /// (`WRKSPC_TEST_KEYCHAIN_BLOCK_MS`), so this test can never run
@@ -78,7 +78,7 @@ fn keychain_timeout_bounds_process_exit() {
 }
 
 /// CU-07: a pbcopy that drains stdin and then FAILS must fail the
-/// command — no success message, non-zero exit. The active token is
+/// command, no success message, non-zero exit. The active token is
 /// supplied through WRKSPC_UI_TOKEN so no Keychain is touched
 /// (which also exercises the CU-06 override path).
 #[cfg(target_os = "macos")]
@@ -110,7 +110,7 @@ fn failing_pbcopy_fails_the_command() {
 /// copy but does NOT advertise the automatic clear. PATH points ONLY
 /// at the fake dir: `pbcopy` resolves to the fake, while the clearer's
 /// `sh` does not exist anywhere on PATH, so spawning it fails
-/// deterministically before the token handoff — no timing race. (A
+/// deterministically before the token handoff, no timing race. (A
 /// merely non-executable fake `sh` would not do: the spawn's PATH
 /// search skips non-executable candidates and falls through to the
 /// real `/bin/sh`.)

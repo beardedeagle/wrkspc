@@ -1,15 +1,15 @@
 #!/bin/sh
 # Install the sha256-pinned syft and cargo-sbom release binaries into
 # the directory named by the single argument. Idempotent: an existing
-# binary is kept only while its reported version matches the pin — a
+# binary is kept only while its reported version matches the pin, a
 # stale copy is replaced, never trusted. This is the single source for
-# SBOM tool versions, pins, and URLs — both `just sbom` (local) and the
+# SBOM tool versions, pins, and URLs, both `just sbom` (local) and the
 # image publish leg (CI) consume it.
 #
 # syft pins come from the upstream per-release checksums file
 # (syft_<version>_checksums.txt). cargo-sbom ships no checksums file,
 # so its pins are recorded from a one-time verified download of the
-# release binaries — the same trust anchor as the release page itself.
+# release binaries, the same trust anchor as the release page itself.
 #
 # Usage: sbom-tools.sh <install-dir>
 set -eu

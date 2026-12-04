@@ -38,7 +38,7 @@ pub enum AcpError {
     /// or may not have reached the adapter, and if it did, the adapter may
     /// have acted on it: the OUTCOME IS UNKNOWN. Unlike
     /// [`AcpError::QueueFull`] and [`AcpError::NotRunning`], this is not a
-    /// "definitely not sent" signal — a dispatcher must treat the turn as
+    /// "definitely not sent" signal, a dispatcher must treat the turn as
     /// indeterminate, not safely retryable.
     #[error("connection lost while a request was in flight (outcome unknown): {0}")]
     ConnectionLost(String),
@@ -51,7 +51,7 @@ impl From<agent_client_protocol::Error> for AcpError {
     fn from(value: agent_client_protocol::Error) -> Self {
         // The SDK marks errors it produced locally when the transport ended
         // before a response arrived (clean EOF or hard termination). Those
-        // mean "sent, but the outcome is unknown" — never "rejected". Every
+        // mean "sent, but the outcome is unknown", never "rejected". Every
         // other error is a peer answer (a refusal the adapter actually sent),
         // which is a definite non-execution.
         if agent_client_protocol::is_connection_terminated(&value)

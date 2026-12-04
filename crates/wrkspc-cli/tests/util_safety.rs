@@ -30,7 +30,7 @@ impl Drop for Scratch {
 }
 
 /// CU-02: an existing EMPTY file with permissive mode is an ERROR, not
-/// permission to generate — the credential is never silently rotated.
+/// permission to generate, the credential is never silently rotated.
 #[tokio::test]
 async fn empty_existing_token_file_is_an_error() {
     let scratch = Scratch::new("empty");
@@ -74,11 +74,11 @@ async fn symlinked_token_file_is_refused_and_its_target_untouched() {
 }
 
 /// CU-02: creation is exclusive and stable under REAL concurrent
-/// publication — first-callers on separate OS threads all receive the
+/// publication, first-callers on separate OS threads all receive the
 /// SAME token value even while the winner is mid-write.
 /// The previous version spawned onto the single-threaded test runtime
 /// and, with no await point inside the token path, ran every caller
-/// sequentially — the create→write publication window was never
+/// sequentially, the create→write publication window was never
 /// exercised. Each round uses a fresh scratch dir so the create race
 /// repeats.
 #[test]
@@ -183,7 +183,7 @@ fn canonical_path_resolves_the_parent_of_a_new_database() {
 
 /// On Windows, a created token file must carry an
 /// owner-only, non-inherited DACL, and a pre-existing token file is
-/// tightened to the same before its value is used — the Windows
+/// tightened to the same before its value is used, the Windows
 /// equivalent of the Unix 0600 assertion above (which does not
 /// exercise DACLs).
 #[cfg(windows)]

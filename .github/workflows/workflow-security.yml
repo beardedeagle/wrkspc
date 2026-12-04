@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
 
       # Official tool, run as a plain binary (no third-party action), pinned
-      # by exact artifact digest — the same pattern the OSV audit uses.
+      # by exact artifact digest, the same pattern the OSV audit uses.
       - name: Install zizmor (pinned)
         env:
           ZIZMOR_VERSION: v1.32.0

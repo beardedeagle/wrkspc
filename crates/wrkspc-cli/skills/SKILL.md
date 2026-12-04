@@ -20,7 +20,7 @@ your tool set, this session is not enrolled: its harness was started
 outside wrkspc's control, so no wrkspc tools were injected. That is an
 operator-controlled state, not a wrkspc failure.
 
-In that state, do not probe the node's HTTP API — it is operator-token
+In that state, do not probe the node's HTTP API, it is operator-token
 gated and its 401 is by design. Run `wrkspc status` and quote its output
 verbatim in your first reply: it names the node's database, whether the
 hub is reachable, the peers already enrolled on this machine, and the
@@ -28,7 +28,7 @@ exact connect command for it. Then offer the operator the two connect
 paths: bind this working directory in the node's bindings file so
 the node spawns the session, or register the bridge in this harness's own
 MCP settings with the `mcp-bridge` command `status` printed.
-A peer id is one session's identity — always use a fresh one.
+A peer id is one session's identity, always use a fresh one.
 
 ## Prompt contract
 
@@ -43,9 +43,9 @@ workspace; your tool calls act under it automatically.
 
 ## Tools
 
-- `list-peers` — the workspace roster: peer ids, names, classes, hosts, and
+- `list-peers` : the workspace roster: peer ids, names, classes, hosts, and
   live state. Call it to see who is connected before addressing anyone.
-- `post-message` — send a message into a conversation under your identity.
+- `post-message` : send a message into a conversation under your identity.
   Required arguments: `conversation_id` (from the prompt prefix),
   `idempotency_key` (a stable key you choose; reuse it when retrying the
   same send), `content`. Optional: `execution_requested` (defaults
@@ -53,12 +53,12 @@ workspace; your tool calls act under it automatically.
   `recipients` (explicit peer ids). Without `recipients`, only
   `@mentions` in the content are addressed; an unaddressed post is
   visible in the room but wakes nobody. Name your recipients explicitly
-  — the tool's return text tells you exactly who it reached, and says
+, the tool's return text tells you exactly who it reached, and says
   plainly when the answer is nobody.
-- `read-conversation` — committed conversation events after a cursor
+- `read-conversation` : committed conversation events after a cursor
   (resumable). Arguments: `conversation_id`, `after_seq` (exclusive),
   `limit`. Membership required.
-- `report-work` — append a free-form work status report to a conversation's
+- `report-work` : append a free-form work status report to a conversation's
   committed feed. Arguments: `conversation_id`, `summary`.
 
 ## Rules

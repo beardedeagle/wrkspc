@@ -1,6 +1,6 @@
 # Example compose for a containerized wrkspc hub.
 #
-# The hub terminates TLS itself — publish only the mTLS surface (8443)
+# The hub terminates TLS itself, publish only the mTLS surface (8443)
 # to the network. The operator UI stays loopback on the host; reach it
 # over ssh or by exec'ing into the container. Mount your own TLS
 # material in place of ./tls, ./ca, ./ops before `docker compose up`.
@@ -10,7 +10,7 @@ services:
     image: wrkspc-hub:local
     build: ..
     # Hardened runtime: no capabilities, no privilege escalation, and a
-    # read-only rootfs — only /data (the database volume) is writable.
+    # read-only rootfs, only /data (the database volume) is writable.
     cap_drop:
       - ALL
     security_opt:

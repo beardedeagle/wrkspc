@@ -1,5 +1,5 @@
 //! Integration tests for the session handle, run against the fake ACP
-//! agent binary over real stdio — the same wire path the adapter uses.
+//! agent binary over real stdio, the same wire path the adapter uses.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use agent_client_protocol::v1::schema::{
@@ -128,8 +128,8 @@ async fn prompts_are_serialized_per_session() {
         .expect("session/new");
 
     // The slow turn takes ~1.5s in the fake agent. The prompts are
-    // issued CONCURRENTLY — the slow one starts first, and the fast
-    // one is sent while the slow turn is still held open — so the
+    // issued CONCURRENTLY, the slow one starts first, and the fast
+    // one is sent while the slow turn is still held open, so the
     // only way the fast turn can start after the slow turn ended is
     // the serialized prompt loop.
     let slow = tokio::spawn({
@@ -138,7 +138,7 @@ async fn prompts_are_serialized_per_session() {
         async move { handle.prompt(session, vec![text_block("slow")]).await }
     });
     // The fake's `start slow` log line is deterministic proof the slow
-    // prompt reached the agent (a blind sleep raced on slow machines —
+    // prompt reached the agent (a blind sleep raced on slow machines,
     // sending the fast prompt first would prove nothing).
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while !read_turn_log(&log)
@@ -159,7 +159,7 @@ async fn prompts_are_serialized_per_session() {
 
     assert!(matches!(slow, StopReason::EndTurn));
     assert!(matches!(fast, StopReason::EndTurn));
-    // Strict turn order — no wall-clock thresholds: the serialized
+    // Strict turn order, no wall-clock thresholds: the serialized
     // loop means the fast turn starts only after the slow turn ended.
     assert_eq!(
         read_turn_log(&log),
@@ -201,7 +201,7 @@ async fn cancel_confirms_via_prompt_response() {
 
     // Wait for the fake's receipt chunk: deterministic proof the prompt
     // reached the agent before cancel (a blind sleep raced on slow
-    // machines — cancel first would no-op and the held turn would hang).
+    // machines, cancel first would no-op and the held turn would hang).
     let event = tokio::time::timeout(Duration::from_secs(5), events.recv())
         .await
         .expect("the prompt must reach the agent")
@@ -236,7 +236,7 @@ async fn commands_after_shutdown_fail_cleanly() {
 }
 
 /// The serialized prompt queue is BOUNDED: while a turn is in
-/// flight, the admission bound is the queue cap — the next prompt is
+/// flight, the admission bound is the queue cap, the next prompt is
 /// rejected as definitely unsent instead of queueing without limit.
 #[tokio::test]
 async fn prompt_queue_rejects_beyond_the_admission_bound() {
@@ -324,7 +324,7 @@ async fn prompt_queue_rejects_beyond_the_admission_bound() {
 
 /// An adapter that dies while its session is cached and idle must end
 /// the session loop on its own: the closed watch flips with no command,
-/// eviction, or shutdown — a dead adapter must never advertise a live
+/// eviction, or shutdown, a dead adapter must never advertise a live
 /// presence ( residual).
 #[tokio::test]
 async fn dead_idle_adapter_flips_closed_without_a_command() {
@@ -562,7 +562,7 @@ async fn stdio_transport_new_with_args_preserves_arg_boundaries() {
 }
 
 /// A prompt for an unknown session is refused with the adapter's
-/// session-not-found error — never silence: a dropped responder would
+/// session-not-found error, never silence: a dropped responder would
 /// leave the caller awaiting a response until the connection closed.
 #[tokio::test]
 async fn prompt_for_unknown_session_answers_with_the_protocol_error() {

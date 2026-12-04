@@ -146,8 +146,8 @@ impl Store {
 
     /// The committed-routing form of
     /// [`accept_message`](Store::accept_message): identical fence and
-    /// commit semantics, but an explicitly supplied recipient list —
-    /// EMPTY included — is authoritative and the body is NEVER scanned
+    /// commit semantics, but an explicitly supplied recipient list,
+    /// EMPTY included, is authoritative and the body is NEVER scanned
     /// for `@mentions`.
     ///
     /// A hub-connected node commits its routing once, locally, and the
@@ -393,7 +393,7 @@ impl Store {
         let recipients = recipients.as_slice();
         // The cap also fences the RESOLVED list: a mention-only post
         // arrives with an empty requested list (the early guard above
-        // passes), and @mentions can still resolve to dozens of members —
+        // passes), and @mentions can still resolve to dozens of members,
         // the resolved set is what actually fans out.
         if recipients.len() > room_cap {
             return Err(StoreError::TooManyRecipients {
@@ -463,7 +463,7 @@ impl Store {
     /// The replay leg of [`accept_message_with`](Store::accept_message_with):
     /// the message row already exists, so this enrols the newly
     /// presented recipients and raises their intents under the SAME
-    /// origin id — a recipient after the first reaches this branch,
+    /// origin id, a recipient after the first reaches this branch,
     /// and it must run or the peer silently never does.
     #[allow(clippy::too_many_arguments)]
     async fn replay_committed(
@@ -490,7 +490,7 @@ impl Store {
         // Execution authority is committed at first acceptance: a
         // mail-only message can never become executable via a retry.
         // The check covers BOTH channels a replay can smuggle
-        // authority through — the per-recipient flags AND the
+        // authority through, the per-recipient flags AND the
         // message-level flag. An empty recipient list makes the
         // per-recipient scan vacuous, so without the global term a
         // mail-only replay carrying execution_requested=true slips
@@ -518,10 +518,10 @@ impl Store {
                 .fetch_all(&mut *tx)
                 .await?;
         // A replay must honor the SAME recipient filter as first
-        // acceptance — the shared filter_recipients, with explicit =
+        // acceptance, the shared filter_recipients, with explicit =
         // true: a non-member is refused by the membership assert, an
         // ejected peer is refused loudly, and self-addresses,
-        // duplicates, and member human-class peers are skipped — a
+        // duplicates, and member human-class peers are skipped, a
         // retry cannot smuggle a banned target or a human execution
         // intent past the resolution gate.
         let filtered = self
@@ -602,14 +602,14 @@ impl Store {
     ///
     /// Human peers never take a delivery.
     ///
-    /// * `tx` — the acceptance transaction.
-    /// * `conversation_id` — the room the post lands in.
-    /// * `sender_id` — the author, never a recipient of its own post.
-    /// * `content` — the post body, scanned for `@name` tokens when the caller
+    /// * `tx`: the acceptance transaction.
+    /// * `conversation_id`: the room the post lands in.
+    /// * `sender_id`: the author, never a recipient of its own post.
+    /// * `content`: the post body, scanned for `@name` tokens when the caller
     ///   named no recipients.
-    /// * `execution_requested` — the flag carried onto every resolved
+    /// * `execution_requested`: the flag carried onto every resolved
     ///   recipient.
-    /// * `routing` — the caller's explicit requests plus whether an
+    /// * `routing`: the caller's explicit requests plus whether an
     ///   empty list may fall back to `@mention` inference (fresh
     ///   callers) or is authoritative (committed routing propagated
     ///   from a node).
@@ -662,7 +662,7 @@ impl Store {
     ///
     /// Membership is asserted FIRST, then the self skip, the duplicate
     /// skip, the human-class skip, and the ejected refusal for explicit
-    /// addresses — a mention never wakes a booted or banned peer, an
+    /// addresses, a mention never wakes a booted or banned peer, an
     /// explicit address is refused loudly instead of silently reaching
     /// nobody. The replay leg runs the identical filter, so a retry
     /// cannot smuggle a banned target or a human execution intent past
@@ -720,7 +720,7 @@ impl Store {
     /// under the old name. Resolution follows the same contract as
     /// [`Store::resolve_peer_ref`]: a member's canonical peer id
     /// always wins over any alias/display-name collision, and an
-    /// alias/display-name match must be UNIQUE — ambiguity fails closed
+    /// alias/display-name match must be UNIQUE, ambiguity fails closed
     /// instead of routing by database row order.
     ///
     /// # Errors
@@ -771,7 +771,7 @@ impl Store {
                     // through one channel or across both) is refused
                     // rather than guessed by row order. Members come
                     // from a PK-unique set, so the candidate list is
-                    // already duplicate-free — its length IS the match
+                    // already duplicate-free, its length IS the match
                     // count.
                     let by_alias_or_name: Vec<&Candidate> = members
                         .iter()

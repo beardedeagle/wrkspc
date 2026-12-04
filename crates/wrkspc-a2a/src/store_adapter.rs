@@ -21,7 +21,7 @@ struct PageToken {
 
 impl PageToken {
     /// Serializes the token. The struct is flat strings, so this is
-    /// effectively infallible — but the serving path must never panic,
+    /// effectively infallible, but the serving path must never panic,
     /// so an unexpected failure surfaces as an internal error instead.
     fn encode(&self) -> Result<String, A2AError> {
         serde_json::to_string(self).map_err(|e| A2AError::internal(e.to_string()))
@@ -41,7 +41,7 @@ pub struct WrkspcTaskStore {
 impl WrkspcTaskStore {
     /// Builds the adapter over a wrkspc store.
     ///
-    /// * `store` — the transactional store (shared with the dispatcher).
+    /// * `store`: the transactional store (shared with the dispatcher).
     pub fn new(store: Store) -> Self {
         Self { store }
     }
@@ -141,8 +141,8 @@ impl TaskStore for WrkspcTaskStore {
         let status_after = req.status_timestamp_after.map(|dt| dt.to_rfc3339());
 
         // page_size: resolve through the SDK's shared pagination
-        // contract — absent/zero/negative fall back to 50 and the
-        // result never exceeds 100 — so direct `TaskStore` callers
+        // contract, absent/zero/negative fall back to 50 and the
+        // result never exceeds 100, so direct `TaskStore` callers
         // (tests, embeds) cannot drive an unbounded LIMIT the way
         // the handler's pre-clamp alone would allow. Request one
         // extra row to detect another page.
@@ -207,14 +207,14 @@ impl TaskStore for WrkspcTaskStore {
 
     async fn begin_cancel(&self, task_id: &str) -> Result<Task, A2AError> {
         // Cancel the WORK first: the delivery's queued intent or
-        // in-flight attempt, not just this row (H-cancel propagation —
+        // in-flight attempt, not just this row (H-cancel propagation,
         // a status flip alone would report cancellation that never
         // reached the execution).
         crate::executor::cancel_enveloped_work(&self.store, task_id).await?;
         // Cancel preserves the task's record: the original context,
         // history, artifacts, and metadata survive; only the status
         // transitions. A cancel that discards the envelope would erase
-        // the delivery's audit data (H-13).
+        // the delivery's audit data.
         let current = self
             .store
             .task_get(task_id)
@@ -241,7 +241,7 @@ impl TaskStore for WrkspcTaskStore {
             .task_begin_cancel(task_id, canceled_state, &canceled_json)
             .await
             .map_err(|error| match error {
-                // A terminal task is not cancelable — that is a
+                // A terminal task is not cancelable, that is a
                 // lifecycle verdict, not a malformed request.
                 wrkspc_core::StoreError::TaskTerminal { task_id, state, .. } => {
                     A2AError::task_not_cancelable(&format!(

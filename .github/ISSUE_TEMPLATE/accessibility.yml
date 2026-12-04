@@ -9,7 +9,7 @@ body:
         Thanks for taking the time to report an accessibility issue.
         Reports like yours help us make wrkspc usable by everyone.
 
-        Please share as much as you're comfortable with — partial
+        Please share as much as you're comfortable with, partial
         reports are still useful. If you're using assistive technology,
         feel free to describe what you experienced in your own words.
 
@@ -115,7 +115,7 @@ body:
       label: Related WCAG criteria (optional)
       description: |
         If you know which WCAG success criteria this relates to, please
-        share. Don't worry if you're not sure — we'll figure it out
+        share. Don't worry if you're not sure, we'll figure it out
         during triage.
       placeholder: "2.4.7 Focus Visible, 1.4.3 Contrast (Minimum)"
     validations:

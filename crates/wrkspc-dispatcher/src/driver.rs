@@ -3,7 +3,7 @@
 //!
 //! The production implementation wraps [`wrkspc_acp::SessionHandle`];
 //! tests use fake drivers over channels. The dispatcher never talks to a
-//! harness directly — it only sees this seam (the hub role never links the
+//! harness directly, it only sees this seam (the hub role never links the
 //! ACP layer; the node role binds real sessions behind it).
 
 use agent_client_protocol::v1::schema::{ContentBlock, StopReason};
@@ -31,7 +31,7 @@ pub trait SessionDriver: Send + Sync + 'static {
     ) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + '_>>;
 
     /// Subscribes to this session's events. Each call returns a fresh
-    /// receiver that sees only events emitted after subscription — one
+    /// receiver that sees only events emitted after subscription, one
     /// drive task per session makes attribution unambiguous.
     fn events(&self) -> tokio::sync::broadcast::Receiver<SessionEvent>;
 }

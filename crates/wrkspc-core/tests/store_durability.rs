@@ -34,7 +34,7 @@ async fn crash_before_dispatch_survives_reopen() {
         else {
             panic!("expected Accepted");
         };
-        // Claim but never dispatch — the crash point.
+        // Claim but never dispatch, the crash point.
         let attempt = store.claim_intent(&message_id, &agent).await.unwrap();
         store.release_lock().await.unwrap();
         // Store A drops here, simulating process death before dispatch.

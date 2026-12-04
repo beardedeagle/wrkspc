@@ -53,7 +53,7 @@ impl Store {
                 });
             }
             ("queued" | "claimed" | "dispatched", None) => {
-                // No open attempt row exists — including the crash
+                // No open attempt row exists, including the crash
                 // window where the intent is claimed/dispatched but its
                 // attempt was never committed. The intent itself is
                 // canceled (the claim path treats that window as
@@ -146,7 +146,7 @@ impl Store {
 
     /// Whether a cancel request is recorded on an attempt.
     ///
-    /// * `attempt_id` — the attempt to inspect.
+    /// * `attempt_id`: the attempt to inspect.
     ///
     /// # Errors
     ///

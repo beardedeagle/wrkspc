@@ -1,10 +1,10 @@
 // Both tests in this binary drive a fake `agy` through native process
-// spawning, and the fixture is an extensionless POSIX shell script —
+// spawning, and the fixture is an extensionless POSIX shell script,
 // Windows cannot execute it, so the whole binary is Unix-only.
 #![cfg(unix)]
 //! Native-MCP registration failure: a peer whose `mcp_http` binding
 //! fails its harness-side registration (`agy mcp add` exiting nonzero)
-//! must surface as a visible failure — never a session that looks
+//! must surface as a visible failure, never a session that looks
 //! healthy with no usable wrkspc tools.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -132,8 +132,8 @@ fn canceled_mcp_http_setup_closes_the_bound_listener() {
 
     // The dispatcher's lookup deadline (45s default) cancels the
     // pending setup. Within the consecutive-timeout budget the intent
-    // stays QUEUED — a single timed-out lookup is not an attempt yet,
-    // so nothing surfaces as unknown — and the aborted setup's
+    // stays QUEUED, a single timed-out lookup is not an attempt yet,
+    // so nothing surfaces as unknown, and the aborted setup's
     // listener closes.
     let deadline = Instant::now() + Duration::from_secs(95);
     loop {
@@ -162,7 +162,7 @@ fn canceled_mcp_http_setup_closes_the_bound_listener() {
     );
 
     // Cancellation must have closed the listener: connects now refuse.
-    // Poll briefly — the abort is scheduled as the timeout drops the
+    // Poll briefly, the abort is scheduled as the timeout drops the
     // future, a moment before the unknown attempt lands.
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
@@ -202,7 +202,7 @@ fn failed_native_mcp_registration_surfaces_unknown_and_keeps_the_node_up() {
 
     // The binding: a working ACP harness (the fake agent) whose tool
     // registration goes through the harness-native HTTP path
-    // (mcp_http) — that path runs `agy mcp add`, and the fake agy
+    // (mcp_http), that path runs `agy mcp add`, and the fake agy
     // exits 7.
     let bindings = dir.join("bindings.toml");
     std::fs::write(
@@ -251,7 +251,7 @@ fn failed_native_mcp_registration_surfaces_unknown_and_keeps_the_node_up() {
     wait_ui(&client, port);
 
     // Deliver work: the registration fails, the binding resolves to
-    // nothing, and the attempt surfaces as unknown — while the node
+    // nothing, and the attempt surfaces as unknown, while the node
     // itself stays alive and serving.
     let lost = post(&client, port, &conversation, "mcp registration will fail");
     let deadline = Instant::now() + Duration::from_secs(20);

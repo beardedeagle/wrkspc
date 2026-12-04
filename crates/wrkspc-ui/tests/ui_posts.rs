@@ -432,7 +432,7 @@ async fn node_mode_operator_post_queues_nothing() {
         .unwrap();
     assert_eq!(res.status(), reqwest::StatusCode::OK);
 
-    // Node mode: no delivery tasks — the node's dispatcher owns its
+    // Node mode: no delivery tasks, the node's dispatcher owns its
     // local peers, and the hub never sees this post.
     let (_, total) = store
         .task_list(Some("node-test-1"), None, None, None, 10)
@@ -549,7 +549,7 @@ async fn hub_mention_only_post_fans_out_from_committed_routing() {
 
 /// An explicitly empty recipient list is authoritative on the operator
 /// surface: without @mentions in the body the message commits to
-/// nobody — the store must not infer a recipient set from the content.
+/// nobody, the store must not infer a recipient set from the content.
 #[tokio::test]
 async fn explicit_empty_recipients_without_mentions_addresses_nobody() {
     let ui = spawn_ui_hub().await;

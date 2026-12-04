@@ -88,7 +88,7 @@ async fn call(
 
 /// Calls a tool and returns the raw result envelope. Tool-level
 /// failures arrive as `Ok(CallToolResult { is_error: Some(true), .. })`
-/// (the SDK's tool-failure contract — P06); a JSON-RPC protocol error is the only
+/// (the SDK's tool-failure contract. P06); a JSON-RPC protocol error is the only
 /// `Err` this helper surfaces.
 async fn call_result(
     client: &TestClientService,
@@ -427,7 +427,7 @@ async fn http_listener_enforces_token_gate() {
 
     // Valid token passes the gate. Assert the concrete transport answer,
     // not merely "not 401": a bare GET has no session to replay, so the
-    // streamable-HTTP transport answers 406 NOT_ACCEPTABLE — that exact
+    // streamable-HTTP transport answers 406 NOT_ACCEPTABLE, that exact
     // status proves the request reached MCP and not some stray route.
     let good_token = client
         .get(format!("{base}/mcp"))
@@ -605,7 +605,7 @@ async fn read_conversation_rejects_negative_cursor() {
 
 /// A hub-connected node mirrors posts without raising local execution
 /// intents: the message is accepted, committed, and visible in the
-/// conversation, but nothing is locally claimable — execution happens
+/// conversation, but nothing is locally claimable, execution happens
 /// only when the hub echoes a delivery this node claims.
 #[tokio::test]
 async fn hub_connected_post_mirrors_without_local_execution_intent() {

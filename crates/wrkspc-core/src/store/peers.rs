@@ -23,11 +23,11 @@ impl Store {
     /// with [`LOCAL_HOST_ID`]). Idempotent: an existing row is left
     /// untouched, so a re-enrolment never rewrites `host_id`.
     ///
-    /// * `peer_id` — the peer to enrol.
-    /// * `name` — the peer's display name.
-    /// * `class` — the peer's class string (`human`/`harness`/
+    /// * `peer_id`: the peer to enrol.
+    /// * `name`: the peer's display name.
+    /// * `class`: the peer's class string (`human`/`harness`/
     ///   `a2a_native`).
-    /// * `host_id` — the host that owns the peer.
+    /// * `host_id`: the host that owns the peer.
     ///
     /// # Errors
     ///
@@ -83,15 +83,15 @@ impl Store {
     /// Re-assigns a peer to a host: appends a host-assignment record and
     /// updates the `peers.host_id` projection in the same transaction.
     /// The ONLY writer of host changes (D-6 A2 contract: host assignment
-    /// is an explicit event, never a silent upsert —
+    /// is an explicit event, never a silent upsert,
     /// [`ensure_peer_on_host`](Store::ensure_peer_on_host) stays
     /// immutable for existing peers). Re-assignment clears the peer's
     /// recorded certificate serial: the serial it last presented no
     /// longer names its host, and the revocation/ban lookup falls back
     /// to the NEW host's record instead of acting on the stale one.
     ///
-    /// * `peer_id` — the peer to re-assign.
-    /// * `host_id` — the new host.
+    /// * `peer_id`: the peer to re-assign.
+    /// * `host_id`: the new host.
     ///
     /// # Returns
     ///
@@ -147,7 +147,7 @@ impl Store {
 
     /// Looks up a peer's `host_id` (the host that owns the peer).
     ///
-    /// * `peer_id` — the peer to look up.
+    /// * `peer_id`: the peer to look up.
     ///
     /// # Returns
     ///
@@ -166,7 +166,7 @@ impl Store {
 
     /// Looks up a peer's enrolment record.
     ///
-    /// * `peer_id` — the peer to look up.
+    /// * `peer_id`: the peer to look up.
     ///
     /// # Returns
     ///
@@ -186,7 +186,7 @@ impl Store {
 
     /// Reads a peer's operator-moderated hub status.
     ///
-    /// * `peer_id` — the peer to query.
+    /// * `peer_id`: the peer to query.
     ///
     /// # Returns
     ///
@@ -207,7 +207,7 @@ impl Store {
     /// Reads the certificate serial a peer presented on its stamped
     /// connection, when one has been recorded.
     ///
-    /// * `peer_id` — the peer to query.
+    /// * `peer_id`: the peer to query.
     ///
     /// # Returns
     ///
@@ -228,7 +228,7 @@ impl Store {
     /// Lists a peer's host-assignment history, oldest first
     /// (append-only; the last entry is the current projection).
     ///
-    /// * `peer_id` — the peer to query.
+    /// * `peer_id`: the peer to query.
     ///
     /// # Returns
     ///

@@ -12,7 +12,7 @@ pub fn install(
     let mut any_new = false;
     let mut any_refreshed = false;
 
-    // Read first, write second — on either file. A pointer section
+    // Read first, write second, on either file. A pointer section
     // (AGENTS.md/CLAUDE.md/GEMINI.md) that cannot be read must abort
     // the install before anything is touched.
     let pointer_plan =
@@ -32,13 +32,13 @@ pub fn install(
 
     // The skills directory copy. The target is validated first (CU-04):
     // never a symlinked leaf, and the resolved parent must stay under
-    // the resolved home — a dangling link is refused, not written
+    // the resolved home, a dangling link is refused, not written
     // through.
     let path = skill_path(home, entry);
     let current = read_or_default(&path)
         .map_err(|error| format!("cannot read {} before install: {error}", path.display()))?;
     // The pre-install skill state, remembered so a failure in a LATER
-    // step (the pointer write) rolls the copy back — a half-install
+    // step (the pointer write) rolls the copy back, a half-install
     // (new skill, missing pointer) must not persist.
     let skill_existed = matches!(std::fs::symlink_metadata(&path), Ok(meta) if meta.is_file());
     let mut skill_changed = false;
@@ -67,7 +67,7 @@ pub fn install(
             if skill_changed {
                 if skill_existed {
                     // The rollback restores the user's prior content:
-                    // atomic, like every other write here — a crash
+                    // atomic, like every other write here, a crash
                     // mid-rollback must not truncate it either.
                     replace_file_atomically(&path, &current)?;
                 } else {
@@ -112,7 +112,7 @@ pub fn uninstall(
     let path = skill_path(home, entry);
     // Validate BEFORE deleting: the pointer file is read and its
     // section computed up front, so an unreadable or malformed pointer
-    // aborts while the skill copy is still intact — a half-uninstall
+    // aborts while the skill copy is still intact, a half-uninstall
     // (skill gone, pointer left behind) must not persist.
     let pointer_plan = match pointer_file(home, entry).filter(|path| path.exists()) {
         Some(instructions) => {
@@ -159,8 +159,8 @@ pub fn uninstall(
 }
 
 /// Validates a write/delete target (CU-04): the leaf must be a real
-/// file or absent — a symlink, dangling or live, is refused, never
-/// written or deleted through — and the resolved parent directory
+/// file or absent, a symlink, dangling or live, is refused, never
+/// written or deleted through, and the resolved parent directory
 /// must live under the resolved home root, closing every path escape
 /// (symlinked intermediate directories included).
 ///
@@ -181,7 +181,7 @@ fn ensure_safe_target(home: &Path, target: &Path) -> Result<(), Box<dyn std::err
     match std::fs::symlink_metadata(target) {
         Ok(meta) if meta.file_type().is_symlink() => {
             return Err(format!(
-                "{} is a symlink — refusing to write through it",
+                "{} is a symlink: refusing to write through it",
                 target.display()
             )
             .into());
@@ -198,7 +198,7 @@ fn ensure_safe_target(home: &Path, target: &Path) -> Result<(), Box<dyn std::err
     // Walk up to the nearest existing ancestor of the parent; every
     // component above it resolves, exactly like the database-path
     // canonicalization. A dangling symlink in the path is treated as
-    // existing and fails canonicalization — refused, never written
+    // existing and fails canonicalization, refused, never written
     // through.
     let mut existing = parent;
     loop {
@@ -218,7 +218,7 @@ fn ensure_safe_target(home: &Path, target: &Path) -> Result<(), Box<dyn std::err
     let resolved_existing = std::fs::canonicalize(existing)?;
     if !resolved_existing.starts_with(&resolved_home) {
         return Err(format!(
-            "{} resolves outside {} — refusing",
+            "{} resolves outside {}: refusing",
             parent.display(),
             resolved_home.display()
         )
@@ -229,7 +229,7 @@ fn ensure_safe_target(home: &Path, target: &Path) -> Result<(), Box<dyn std::err
     let resolved_parent = std::fs::canonicalize(parent)?;
     if !resolved_parent.starts_with(&resolved_home) {
         return Err(format!(
-            "{} resolves outside {} — refusing",
+            "{} resolves outside {}: refusing",
             parent.display(),
             resolved_home.display()
         )
@@ -243,11 +243,11 @@ fn ensure_safe_target(home: &Path, target: &Path) -> Result<(), Box<dyn std::err
 /// exclusively, synced to disk), given the destination's existing
 /// permissions, and only then renamed over the destination. The
 /// temporary is created with RESTRICTIVE permissions (0600 on Unix,
-/// an owner-only DACL on Windows) so the instruction text — which may
-/// be private — is never observable at the umask/inherited default
+/// an owner-only DACL on Windows) so the instruction text, which may
+/// be private, is never observable at the umask/inherited default
 /// while it sits in the sibling, even if the process crashes before
-/// the destination mode is applied. A failure at ANY step — including
-/// the rename itself — removes the temporary and leaves the
+/// the destination mode is applied. A failure at ANY step, including
+/// the rename itself, removes the temporary and leaves the
 /// destination byte-for-byte untouched, so an I/O error or crash can
 /// never destroy user content outside the wrkspc markers the way a
 /// truncate-in-place write could.
@@ -283,7 +283,7 @@ fn replace_file_atomically(path: &Path, contents: &str) -> std::io::Result<()> {
         // Restrictive permissions AT CREATION: the sibling carries the
         // complete instruction text before the destination's mode is
         // applied, so it must never exist at the umask/inherited
-        // default — not even for the window between create and write,
+        // default, not even for the window between create and write,
         // and not after a crash before the post-write tightening.
         #[cfg(windows)]
         let opened = crate::util::win_acl::create_new_secured(&candidate);
@@ -374,7 +374,7 @@ pub fn status(home: &Path, entry: &HarnessEntry) -> Result<SkillStatus, String> 
     match std::fs::symlink_metadata(&path) {
         Ok(meta) if meta.file_type().is_symlink() => {
             return Err(format!(
-                "{} is a symlink — the installer will not read through it",
+                "{} is a symlink: the installer will not read through it",
                 path.display()
             ));
         }
@@ -395,7 +395,7 @@ pub fn status(home: &Path, entry: &HarnessEntry) -> Result<SkillStatus, String> 
 /// from copy freshness (CU-09): `n/a` for harnesses without a pointer
 /// file, `current` when the section matches, `stale or missing` when
 /// it drifted or is absent, and `unreadable: …`/`malformed: …` when
-/// the file cannot be used — a harness whose pointer file is missing
+/// the file cannot be used, a harness whose pointer file is missing
 /// or drifted is NOT a fully healthy install even when its skill copy
 /// matches.
 ///

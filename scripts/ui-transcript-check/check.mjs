@@ -355,7 +355,7 @@ async function runScenario(aCount) {
     if (!split.feedHasDispatch) failures.push("the system feed is missing dispatch events");
     if (split.feedHasReport) failures.push("the work report leaked into the system feed");
 
-    // The delivery row is a name, a state dot, and three icon controls — no
+    // The delivery row is a name, a state dot, and three icon controls, no
     // badge wall, no words on the buttons.
     const delivery = await page.evaluate(`(() => {
       const chips = [...document.querySelectorAll("#transcript .deliveries .delivery")];
@@ -379,7 +379,7 @@ async function runScenario(aCount) {
     if (JSON.stringify(delivery.states) !== JSON.stringify(["delivered", "stored"])) {
       failures.push(`delivery state dots: got ${JSON.stringify(delivery.states)}`);
     }
-    if (!delivery.stateTitles.every((t) => typeof t === "string" && t.includes("—"))) {
+    if (!delivery.stateTitles.every((t) => typeof t === "string" && t.includes(", "))) {
       failures.push(`delivery state titles: got ${JSON.stringify(delivery.stateTitles)}`);
     }
     if (!delivery.buttons.every((n) => n === 1)) {
@@ -1179,7 +1179,7 @@ async function runPeerModerationScenario() {
       "(() => { const row = [...document.querySelectorAll('#peer-list .peer-row')].find((r) => r.querySelector('.peer-name').textContent === 'codex'); const c = row?.querySelector('.peer-counter'); return JSON.stringify({ text: c?.textContent ?? '', title: c?.title ?? '' }); })()",
     );
     const counter = JSON.parse(stamp);
-    if (!/^(\d+d \d+h \d{2}m \d{2}s|\d+h \d{2}m \d{2}s|\d+m \d{2}s|—)$/.test(counter.text)) {
+    if (!/^(\d+d \d+h \d{2}m \d{2}s|\d+h \d{2}m \d{2}s|\d+m \d{2}s|, )$/.test(counter.text)) {
       failures.push(`row counter after boot: got ${JSON.stringify(counter.text)}`);
     }
     if (!counter.title.includes("boot")) {

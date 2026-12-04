@@ -110,7 +110,7 @@ impl Store {
         .execute(&self.pool)
         .await?;
         if result.rows_affected() == 0 {
-            // Either nonexistent or already acked — distinguish.
+            // Either nonexistent or already acked, distinguish.
             let exists: Option<String> = sqlx::query("SELECT id FROM fences WHERE id = ?")
                 .bind(fence_id)
                 .fetch_optional(&self.pool)

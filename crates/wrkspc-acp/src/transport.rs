@@ -1,10 +1,10 @@
 //! The transport seam: [`crate::session::SessionHandle`] depends only on
 //! [`AcpTransport`].
 //!
-//! [`StdioTransport`] owns the adapter child process and its pipes (the only
-//! implementation today, per D-3's verified transport reality). A future
+//! [`StdioTransport`] owns the adapter child process and its pipes (the
+//! only implementation today). A future
 //! HTTP transport owns a client and SSE stream instead and implements the
-//! same trait — the handle does not change.
+//! same trait, the handle does not change.
 //!
 //! The task argument is a boxed closure returning a boxed future: the ACP
 //! SDK's own surface is async-closure native, and this keeps our seam
@@ -47,9 +47,9 @@ pub trait AcpTransport: Send + 'static {
     /// Opens a connection, wires session updates and permission requests,
     /// runs `task` against it, and cleans up afterwards.
     ///
-    /// * `updates` — broadcast of `session/update` notifications (multiple
+    /// * `updates`: broadcast of `session/update` notifications (multiple
     ///   subscribers: the dispatcher drive task and future UI pumps).
-    /// * `task` — the session-control loop; runs with a live connection.
+    /// * `task`: the session-control loop; runs with a live connection.
     ///
     /// # Returns
     ///
@@ -83,7 +83,7 @@ enum StdioCommand {
 impl StdioTransport {
     /// Builds a transport for the given adapter command.
     ///
-    /// * `command` — the adapter launch command (parsed by the ACP SDK).
+    /// * `command`: the adapter launch command (parsed by the ACP SDK).
     pub fn new(command: impl Into<String>) -> Self {
         Self {
             command: StdioCommand::Shell(command.into()),
@@ -92,11 +92,11 @@ impl StdioTransport {
 
     /// Builds a transport for a structured adapter argv.
     ///
-    /// Arguments are passed through as-is — no shell splitting — so
+    /// Arguments are passed through as-is (no shell splitting) so
     /// paths and values containing spaces need no manual quoting.
     ///
-    /// * `program` — the adapter executable.
-    /// * `args` — the adapter's arguments, in order.
+    /// * `program`: the adapter executable.
+    /// * `args`: the adapter's arguments, in order.
     pub fn new_with_args(
         program: impl Into<String>,
         args: impl IntoIterator<Item = impl Into<String>>,
@@ -149,7 +149,7 @@ impl AcpTransport for StdioTransport {
                     async move |request: RequestPermissionRequest, responder, connection| {
                         // No permission policy exists yet, and the first
                         // adapter-controlled option can carry a persistent
-                        // grant — auto-selecting it lets a harness escalate
+                        // grant, auto-selecting it lets a harness escalate
                         // itself to always-allow. Conservative default:
                         // refuse, loudly. Operator-routed permission
                         // requests are the tracked follow-up; the refusal

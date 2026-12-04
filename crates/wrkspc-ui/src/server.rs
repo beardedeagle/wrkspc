@@ -2,7 +2,7 @@
 //!
 //! Serves the browser UI (static) and the operator API (`/api/*`) on a
 //! loopback-default address. API requests require the bearer token;
-//! the UI prompts for it and stores it locally — the token is never
+//! the UI prompts for it and stores it locally, the token is never
 //! injected into served pages.
 
 use crate::api::{AppState, router};
@@ -31,7 +31,7 @@ pub struct UiConfig {
     pub token: Option<String>,
     /// Hub mode: operator posts also queue pollable delivery tasks for
     /// recipients on remote hosts (the hub's own host is
-    /// `LOCAL_HOST_ID`). The node role leaves this `false` — its
+    /// `LOCAL_HOST_ID`). The node role leaves this `false`, its
     /// harness peers are local and its deliveries come from the hub.
     pub queue_remote_deliveries: bool,
     /// Hub mode: the operator surface that owns the shared store
@@ -68,7 +68,7 @@ impl Default for UiConfig {
 }
 
 /// Constant-time equality for operator credentials. Both sides are
-/// hashed first (a fixed-key SipHash — the std default hasher), so the
+/// hashed first (a fixed-key SipHash, the std default hasher), so the
 /// compared material is fixed-width whatever the token lengths are;
 /// the digest comparison then runs a full-length XOR loop with no
 /// early exit. The comparison time does not depend on token length or
@@ -155,7 +155,7 @@ impl UiServer {
     /// (the dispatcher handle in production); `config` carries the bind
     /// address and bearer token; `deny` is the hub's live
     /// certificate-serial deny set, when this server is embedded on the
-    /// mTLS surface — operator bans update it so revocations take
+    /// mTLS surface, operator bans update it so revocations take
     /// effect on the next handshake without a hub restart.
     pub fn new(
         store: Store,
@@ -200,8 +200,8 @@ impl UiServer {
         self.serve_on(listener, shutdown).await
     }
 
-    /// Builds the served router — the operator API behind the bearer
-    /// gate plus the static UI page — for embedding on a shared
+    /// Builds the served router, the operator API behind the bearer
+    /// gate plus the static UI page, for embedding on a shared
     /// listener (e.g. the hub's TLS surface, which routes by path).
     /// [`UiServer::serve_on`] serves exactly this router.
     ///
@@ -242,7 +242,7 @@ impl UiServer {
                         return unauthorized();
                     }
                     // A cookie-authenticated UNSAFE request must
-                    // carry the SPA guard header — a cross-site page
+                    // carry the SPA guard header, a cross-site page
                     // cannot add it without a preflight, and no CORS
                     // layer exists to approve one. The Sec-Fetch-Site
                     // check is the second layer, so a future CORS
@@ -387,12 +387,12 @@ async fn static_index() -> axum::response::Response {
 }
 
 /// The body of every unauthenticated 401. It names the service and the
-/// agent surface, so a bare probe — curl, an agent checking ports — can
+/// agent surface, so a bare probe (curl, an agent checking ports) can
 /// tell an intentional operator-token gate from a broken service
 /// without reading any docs. Nothing auth-sensitive leaks: this node
 /// is loopback-scoped and the text describes only what the surface is
 /// for.
-const UNAUTHORIZED_BODY: &str = "unauthorized — wrkspc node: agents reach wrkspc through MCP \
+const UNAUTHORIZED_BODY: &str = "unauthorized. wrkspc node: agents reach wrkspc through MCP \
      tools, not this HTTP API (operator token required)";
 
 /// The shared 401 for unauthenticated API probes, static and

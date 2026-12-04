@@ -32,7 +32,7 @@ pub trait PresenceSource: Send + Sync {
 }
 /// Mirrors the hub's roster into the local store (node-only).
 ///
-/// A failed fetch keeps the last-known mirror — stale-but-visible, per
+/// A failed fetch keeps the last-known mirror, stale-but-visible, per
 /// the freshness decision (the UI shows last-seen age).
 ///
 /// `client` is the stamped reqwest client (mTLS identity); `hub_url` is
@@ -71,7 +71,7 @@ pub(crate) async fn sync_roster(client: &reqwest::Client, hub_url: &str, store: 
 
 /// Uploads this tick's presence declarations (node → hub).
 ///
-/// Failed uploads are retried next tick — presence is a heartbeat, not
+/// Failed uploads are retried next tick, presence is a heartbeat, not
 /// a queue, so nothing is buffered here.
 ///
 /// `client` is the stamped reqwest client (mTLS identity); `hub_url` is

@@ -38,7 +38,7 @@ pub struct Delivery {
     /// Whether the harness should be prompted.
     pub execution_requested: bool,
     /// Pending hub guidance riding the envelope (hub→node propagation):
-    /// `(id, author_id, text)` — the node ingests these before the
+    /// `(id, author_id, text)`: the node ingests these before the
     /// delivery's turn is dispatched.
     pub guidance: Vec<(String, String, String)>,
 }
@@ -53,7 +53,7 @@ impl Delivery {
     /// The delivery, or `None` when the row is not a well-formed
     /// delivery payload.
     pub fn from_task_row(task: &TaskRow) -> Option<Self> {
-        // The typed envelope — a corrupt blob is visible to the
+        // The typed envelope, a corrupt blob is visible to the
         // operator, never silently skipped like a non-delivery row: a
         // delivery this node should have mirrored is otherwise lost
         // without a trace. A blob without the envelope or the delivery
@@ -108,11 +108,11 @@ impl Delivery {
 pub struct PollOutcome {
     /// Deliveries durably recorded and acked.
     pub processed: usize,
-    /// Deliveries left unacked (retried on the next poll — the hub
+    /// Deliveries left unacked (retried on the next poll, the hub
     /// keeps them visible as "not enforced").
     pub failed: usize,
     /// Deliveries the hub refused to claim because a moderation gate
-    /// (fence, hold, or peer status) is effective — left untouched and
+    /// (fence, hold, or peer status) is effective, left untouched and
     /// unacked, so they stay pollable until the gate clears.
     pub gated: usize,
 }
@@ -136,7 +136,7 @@ pub enum ClaimOutcome {
 /// mirror peers + conversation → record the message (`accept_message`,
 /// idempotent on the hub message id) → ack → local processed marker.
 /// A delivery the caller fails to claim belongs to another node and is
-/// skipped, not failed — and a delivery the hub refuses to claim
+/// skipped, not failed, and a delivery the hub refuses to claim
 /// (moderation gate) is skipped WITHOUT mirroring: the hub is the
 /// authority on fences and holds, and nothing may become locally
 /// executable against its verdict. The local marker is written only
@@ -187,7 +187,7 @@ where
 
         // The exclusive claim comes FIRST: without it, two node
         // processes sharing one cert would both mirror and dispatch.
-        // A gate verdict skips WITHOUT mirroring — the hub's moderation
+        // A gate verdict skips WITHOUT mirroring, the hub's moderation
         // is authoritative and nothing becomes locally executable
         // against it.
         match claim(&delivery.task_id).await {
@@ -227,7 +227,7 @@ where
         // Replay the hub's host assignment when the local projection is
         // stale: the hub is authoritative for peer records (A2
         // contract), and assignment is append-only history. A store
-        // ERROR is not a stale projection — folding it into "mismatch"
+        // ERROR is not a stale projection, folding it into "mismatch"
         // would trigger a spurious assignment replay; it fails the
         // delivery instead (retried next poll).
         match store.peer_host(&delivery.sender_peer).await {
@@ -293,7 +293,7 @@ where
         // Hub guidance rides in FIRST: the ingest must land before the
         // dispatcher claims the intent this mirror creates, so the
         // hub-UI guidance reaches the very next prompt (idempotent on
-        // redelivery — the hub's ids are the keys).
+        // redelivery, the hub's ids are the keys).
         if !delivery.guidance.is_empty()
             && let Err(error) = store
                 .ingest_guidance(&delivery.conversation_id, &delivery.guidance)
@@ -334,14 +334,14 @@ where
                 // A mirrored message is not outbound work. Ledger it under its
                 // LOCAL id so `hub_pending_outbound` never re-sends it: the
                 // outbound query selects messages whose sender is enrolled on
-                // this host, and a mirrored row keeps the original sender — so
+                // this host, and a mirrored row keeps the original sender, so
                 // without this a local peer's own message returns from the hub
                 // and re-qualifies as outbound, looping once per poll tick.
                 //
                 // The id must be the local one. The hub id is only the
                 // idempotency key; `hub_outbound.message_id` references
                 // `messages(id)`, so ledgering the hub id fails the foreign key
-                // and leaves the row eligible — the loop survives, silently.
+                // and leaves the row eligible, the loop survives, silently.
                 if let Err(error) = store.mark_hub_sent(&message_id).await {
                     tracing::warn!(
                         %error,
@@ -354,7 +354,7 @@ where
                 match &error {
                     // Permanent rejection verdicts (mirrors the acceptance
                     // translation's mapping): no poll retry can change the
-                    // local store's answer — the hub-side record conflicts
+                    // local store's answer, the hub-side record conflicts
                     // with committed local state, or policy refuses it.
                     // Warn, write the local skip marker (the next poll's
                     // dedup gate passes over the delivery), and leave the
@@ -389,7 +389,7 @@ where
                     }
                     // Transient (NotFound races on the mirror leg, Db
                     // failures, anything else): the delivery stays pollable
-                    // and retries on the next poll — the hub keeps it
+                    // and retries on the next poll, the hub keeps it
                     // visible as "not enforced".
                     _ => {
                         tracing::error!(%error, task_id = %delivery.task_id, "local record failed");
@@ -489,7 +489,7 @@ mod tests {
             .await
             .unwrap();
         // The delivery's idempotency key (`hub-msg-conflict`, the hub
-        // message id — there is no origin id) is already committed
+        // message id, there is no origin id) is already committed
         // locally with DIFFERENT content: the hub-side record conflicts
         // and no retry can change that.
         assert!(
@@ -538,7 +538,7 @@ mod tests {
             "a rejected delivery is never acked as enforced"
         );
         // The local skip marker exists, so the next poll's dedup gate
-        // passes over the delivery — no claim, no mirror, no retry.
+        // passes over the delivery, no claim, no mirror, no retry.
         let marker = store
             .task_get("task-conflict")
             .await
@@ -572,7 +572,7 @@ mod tests {
         );
     }
 
-    /// A transient acceptance failure (NotFound — the delivery's sender
+    /// A transient acceptance failure (NotFound, the delivery's sender
     /// is not a member of the already-existing local conversation) is
     /// retryable: it counts as failed, is never acked, and no skip
     /// marker is written, so the next poll re-runs it.
@@ -590,7 +590,7 @@ mod tests {
         // The conversation already exists locally WITHOUT the sender
         // as a member; `ensure_conversation` enrols members on creation
         // only, so acceptance finds a non-member and fails with
-        // NotFound — a transient shape the mirror leg cannot repair
+        // NotFound, a transient shape the mirror leg cannot repair
         // itself.
         assert!(
             store

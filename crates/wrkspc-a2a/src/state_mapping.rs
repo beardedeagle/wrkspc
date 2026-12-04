@@ -2,7 +2,7 @@
 //!
 //! Mirrors HLD Appendix A's lifecycle table exactly. The wire literals are
 //! the `TASK_STATE_*` enum strings; `unspecified` is reserved for the zero
-//! value and `unknown` is deliberately hub-internal — it is never emitted,
+//! value and `unknown` is deliberately hub-internal, it is never emitted,
 //! so this module returns no state for it (the submitter sees the last
 //! durable state with a staleness marker instead).
 
@@ -34,10 +34,10 @@ pub enum LifecycleState {
     Canceled,
     /// Known terminal expiry (the deadline passed before an outcome).
     /// The A2A wire has no expired state, so the table's
-    /// failed/cancelled/expired bucket emits `failed` — report, do not
+    /// failed/cancelled/expired bucket emits `failed`, report, do not
     /// silently retry (HLD Appendix A).
     Expired,
-    /// Dispatch or completion may have occurred — hub-internal, never
+    /// Dispatch or completion may have occurred, hub-internal, never
     /// emitted to the submitting agent.
     Unknown,
 }
@@ -45,7 +45,7 @@ pub enum LifecycleState {
 /// Maps a wrkspc lifecycle state to the A2A task state the submitting agent
 /// sees.
 ///
-/// * `state` — the wrkspc-side lifecycle state.
+/// * `state`: the wrkspc-side lifecycle state.
 ///
 /// # Returns
 ///
@@ -69,7 +69,7 @@ pub fn to_task_state(state: LifecycleState) -> Option<TaskState> {
 
 /// Returns the wire literal for a task state (the `TASK_STATE_*` strings).
 ///
-/// * `state` — the A2A task state.
+/// * `state`: the A2A task state.
 pub fn task_state_literal(state: &TaskState) -> &'static str {
     match state {
         TaskState::Unspecified => "TASK_STATE_UNSPECIFIED",
@@ -86,7 +86,7 @@ pub fn task_state_literal(state: &TaskState) -> &'static str {
 
 /// Parses a wire literal back into a task state.
 ///
-/// * `literal` — the `TASK_STATE_*` string.
+/// * `literal`: the `TASK_STATE_*` string.
 ///
 /// # Returns
 ///

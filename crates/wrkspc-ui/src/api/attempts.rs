@@ -140,7 +140,7 @@ mod tests {
         }
     }
 
-    /// Unknown attempts leave the API with `stop_reason` redacted —
+    /// Unknown attempts leave the API with `stop_reason` redacted,
     /// the dispatcher writes raw adapter error text there, and the
     /// renderer displays it verbatim.
     #[tokio::test]

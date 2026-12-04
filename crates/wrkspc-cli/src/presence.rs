@@ -1,5 +1,5 @@
 //! Hub-side discovery routes (HLD rev0.9): presence ingestion, roster
-//! reads, and per-peer agent cards — all on the stamped mTLS surface.
+//! reads, and per-peer agent cards, all on the stamped mTLS surface.
 //!
 //! Identity rule matches acceptance: the presenting host comes from the
 //! `x-wrkspc-peer` stamp written at the accept loop, never from the
@@ -19,7 +19,7 @@ pub struct PresenceState {
     store: Store,
     base_url: String,
     /// Whether the served transport is the certificate-stamped TLS
-    /// surface — per-peer cards mirror the hub card's mTLS declaration.
+    /// surface, per-peer cards mirror the hub card's mTLS declaration.
     mtls: bool,
 }
 
@@ -52,7 +52,7 @@ impl PresenceState {
     }
 }
 
-/// `POST /presence` — upserts a peer's live state under the presenting
+/// `POST /presence`: upserts a peer's live state under the presenting
 /// host's identity.
 pub async fn presence_upsert(
     State(state): State<PresenceState>,
@@ -116,7 +116,7 @@ pub async fn presence_upsert(
     }
 }
 
-/// `GET /roster` — the full cohort, for node mirroring.
+/// `GET /roster`: the full cohort, for node mirroring.
 pub async fn roster_get(
     State(state): State<PresenceState>,
     headers: HeaderMap,
@@ -137,14 +137,14 @@ pub async fn roster_get(
     }
 }
 
-/// `GET /conversations` — the hub's room list, for node mirroring.
+/// `GET /conversations`: the hub's room list, for node mirroring.
 ///
 /// Nodes learn a room from the first delivery that reaches them; this fills in
 /// the rest, so the room set, its members, and the operator's names agree across
 /// machines instead of each store knowing only what it happened to see.
 ///
 /// `state` is the discovery state holding the hub's store; `headers`
-/// carries the stamped identity — a request without a peer stamp is
+/// carries the stamped identity, a request without a peer stamp is
 /// refused.
 ///
 /// # Returns
@@ -170,7 +170,7 @@ pub async fn conversations_get(
     }
 }
 
-/// `GET /peers/{peer}/agent-card.json` — the per-peer discovery card.
+/// `GET /peers/{peer}/agent-card.json`: the per-peer discovery card.
 pub async fn peer_card(
     State(state): State<PresenceState>,
     headers: HeaderMap,
@@ -225,7 +225,7 @@ mod tests {
     }
 
     /// The stamped identity IS the host id (the certificate's first DNS
-    /// SAN, stamped by the accept loop) — kept as a helper so fixtures
+    /// SAN, stamped by the accept loop), kept as a helper so fixtures
     /// stay honest about the wire shape.
     fn identity(host: &str) -> String {
         host.to_string()

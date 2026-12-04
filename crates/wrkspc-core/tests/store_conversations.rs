@@ -17,8 +17,8 @@ use wrkspc_core::{Store, StoreError};
 ///
 /// # Arguments
 ///
-/// * `name` — the store's file name; in-memory when it does not end in `.db`.
-/// * `members` — peer ids to enrol and place in the new room.
+/// * `name`: the store's file name; in-memory when it does not end in `.db`.
+/// * `members`: peer ids to enrol and place in the new room.
 ///
 /// # Returns
 ///
@@ -286,7 +286,7 @@ async fn bounded_window_scopes_deliveries_to_the_window() {
     assert_eq!(window.len(), 5, "the window is bounded: {window:#?}");
     assert_eq!(window[0].content, "m115", "oldest first within the window");
     assert_eq!(window[4].content, "m119");
-    // Every windowed message carries exactly its own delivery row — no
+    // Every windowed message carries exactly its own delivery row, no
     // more, no less.
     assert!(
         window.iter().all(|message| message.deliveries.len() == 1),
@@ -303,8 +303,8 @@ async fn bounded_window_scopes_deliveries_to_the_window() {
     );
 }
 
-///  (deletion side): a room's delivery tasks — claim rows and
-/// task rows — are cleaned for ALL current messages, so a deleted room
+///  (deletion side): a room's delivery tasks, claim rows and
+/// task rows, are cleaned for ALL current messages, so a deleted room
 /// can never keep pollable work alive.
 #[tokio::test]
 async fn delete_conversation_cleans_delivery_tasks_and_claims() {
@@ -393,8 +393,8 @@ async fn delete_conversation_cleans_delivery_tasks_and_claims() {
 
 ///  (deletion side): the deletion's dependency snapshot is
 /// gathered INSIDE the write-reserving transaction. A message committed
-/// while a deletion is in flight — its writer blocked on the database
-/// write lock the deletion now takes up front — is still cleaned: its
+/// while a deletion is in flight, its writer blocked on the database
+/// write lock the deletion now takes up front, is still cleaned: its
 /// delivery task cannot outlive the room as executable work.
 #[tokio::test]
 async fn delete_conversation_cleans_tasks_committed_while_it_holds_the_write_lock() {
@@ -455,7 +455,7 @@ async fn delete_conversation_cleans_tasks_committed_while_it_holds_the_write_loc
     let task_before = wrkspc_core::tasks::delivery_task_id(&message_before, "codex");
 
     // A second writer takes the database write lock and holds it while
-    // the deletion runs: the deletion blocks (at its first write — or,
+    // the deletion runs: the deletion blocks (at its first write, or,
     // with the fix, at the write-reserving begin) until the holder
     // commits. Zero busy timeout + two connections: the holder keeps
     // one, and the probe below gets the other and must fail
@@ -479,11 +479,11 @@ async fn delete_conversation_cleans_tasks_committed_while_it_holds_the_write_loc
     };
 
     // Deterministic interleaving proof: while the holder's write lock
-    // is held the deletion CANNOT have acquired it — a zero-timeout
+    // is held the deletion CANNOT have acquired it, a zero-timeout
     // probe fails SQLITE_BUSY, pinning the deletion behind the rows
     // about to be committed. (A fixed sleep only guessed at the
     // scheduler; the probe asserts the lock ordering itself.) Commit a
-    // NEW message and its delivery task from the lock holder — the
+    // NEW message and its delivery task from the lock holder, the
     // fan-out racing the deletion.
     let probe = sqlx::query("UPDATE peers SET name = name || '!'")
         .execute(&side)
@@ -535,8 +535,8 @@ async fn delete_conversation_cleans_tasks_committed_while_it_holds_the_write_loc
     let deleted = deleting.await.unwrap().unwrap();
     assert!(deleted, "the room deletes");
 
-    // Both tasks — the one committed before AND the one committed while
-    // the deletion was in flight — are gone, and so are the room's
+    // Both tasks, the one committed before AND the one committed while
+    // the deletion was in flight, are gone, and so are the room's
     // messages.
     for task_id in [&task_before, &task_late] {
         let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM a2a_tasks WHERE task_id = ?")

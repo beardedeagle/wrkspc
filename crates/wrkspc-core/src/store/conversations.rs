@@ -90,7 +90,7 @@ impl Store {
     /// Ensures a conversation with a caller-supplied id exists and, when
     /// it is being CREATED here, enrols `members` (node-side mirror of a
     /// hub-owned conversation: the hub id is preserved so records line
-    /// up across stores). Idempotent — re-running never duplicates rows.
+    /// up across stores). Idempotent, re-running never duplicates rows.
     ///
     /// Membership on an EXISTING room is never re-granted here: the hub
     /// snapshot is the authority, and a stale queued delivery must not
@@ -98,9 +98,9 @@ impl Store {
     /// authoritative mirror ([`Store::mirror_conversations`]) and local
     /// creation add members.
     ///
-    /// * `conversation_id` — the conversation id to ensure (the hub id
+    /// * `conversation_id`: the conversation id to ensure (the hub id
     ///   when mirroring).
-    /// * `members` — the peers to enrol (on creation only).
+    /// * `members`: the peers to enrol (on creation only).
     ///
     /// # Returns
     ///
@@ -120,7 +120,7 @@ impl Store {
         // INSERT OR IGNORE is the race-free form of the existence
         // check: two concurrent ensures for one id both execute the
         // insert, SQLite serializes them, and exactly one row is
-        // affected — the loser sees rows_affected()==0 and never
+        // affected, the loser sees rows_affected()==0 and never
         // touches membership (the hub snapshot is the authority).
         let result =
             sqlx::query("INSERT OR IGNORE INTO conversations (id, created_at) VALUES (?, ?)")
@@ -147,7 +147,7 @@ impl Store {
     }
     /// Lists the peer ids currently enrolled in a conversation.
     ///
-    /// * `conversation_id` — the conversation to query.
+    /// * `conversation_id`: the conversation to query.
     ///
     /// # Errors
     ///
@@ -166,14 +166,14 @@ impl Store {
     ///
     /// The removal is conversation-scoped: the peer stays enrolled in the
     /// hub and in every other conversation. Already-committed deliveries
-    /// and their execution intents are deliberately left alone — a turn
+    /// and their execution intents are deliberately left alone, a turn
     /// the peer may already be running finishes rather than being
     /// interrupted mid-flight. The `operator` member can never be removed
     /// (a conversation without its moderator has no one to arbitrate).
     ///
-    /// * `conversation_id` — the conversation to modify.
-    /// * `peer_id` — the member to remove.
-    /// * `actor` — who performed the removal (moderation provenance).
+    /// * `conversation_id`: the conversation to modify.
+    /// * `peer_id`: the member to remove.
+    /// * `actor`: who performed the removal (moderation provenance).
     ///
     /// # Errors
     ///
@@ -228,17 +228,17 @@ impl Store {
     /// children-first so the foreign keys hold.
     ///
     /// The conversation's remote delivery tasks are deleted by the
-    /// conversation's committed message ids — never by treating the
+    /// conversation's committed message ids, never by treating the
     /// requested string as a host queue id: a host id must not
     /// wipe an unrelated host's queue, and deleting a room must not
     /// leave its remote tasks live).
     ///
-    /// * `conversation_id` — the conversation to delete.
+    /// * `conversation_id`: the conversation to delete.
     ///
     /// # Returns
     ///
     /// `true` when a conversation was removed, `false` when it did not exist
-    /// (a nonexistent id deletes NOTHING — it is not a host queue).
+    /// (a nonexistent id deletes NOTHING, it is not a host queue).
     ///
     /// # Errors
     ///
@@ -252,7 +252,7 @@ impl Store {
         // would then outlive the room as pollable, executable work. BEGIN
         // IMMEDIATE takes the write lock up front (see set_peer_alias
         // for the shared rationale): a concurrent acceptance either
-        // commits before the snapshot — and is cleaned here — or starts
+        // commits before the snapshot (and is cleaned here) or starts
         // after the room row is gone and fails on the conversation
         // foreign key.
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -336,7 +336,7 @@ impl Store {
             .await?;
         // Unknown-attempt mirrors carry no conversation foreign key (the
         // reconciliation list must outlive deleted attempts), so the
-        // room's mirrors are purged explicitly — otherwise dead attempt
+        // room's mirrors are purged explicitly, otherwise dead attempt
         // ids keep surfacing in the operator list forever.
         sqlx::query("DELETE FROM hub_unknown_attempts WHERE conversation_id = ?")
             .bind(conversation_id)
@@ -404,8 +404,8 @@ impl Store {
     /// The name is display metadata: nullable, not unique, and never a key. An
     /// empty or whitespace-only name clears it.
     ///
-    /// * `conversation_id` — the room.
-    /// * `name` — the new name, or `None` to clear it.
+    /// * `conversation_id`: the room.
+    /// * `name`: the new name, or `None` to clear it.
     ///
     /// # Returns
     ///
@@ -431,16 +431,16 @@ impl Store {
 
     /// Mirrors the hub's conversation list into this store.
     ///
-    /// Nodes learn rooms from deliveries; this fills in the rest — the room set,
-    /// its members, and the operator's name — so a room list agrees across
+    /// Nodes learn rooms from deliveries; this fills in the rest, the room set,
+    /// its members, and the operator's name, so a room list agrees across
     /// machines. Membership is AUTHORITATIVE: a member the hub omits was
-    /// removed and its local read/write grant is revoked here — a
+    /// removed and its local read/write grant is revoked here, a
     /// successful snapshot is a removal, not a fetch failure. Rooms
     /// the hub omits stay as the node last knew them: a node that
     /// missed one poll must not lose a transcript, and node-local rooms
     /// are never touched.
     ///
-    /// * `conversations` — the hub's conversations, as the hub serves them.
+    /// * `conversations`: the hub's conversations, as the hub serves them.
     ///
     /// # Errors
     ///

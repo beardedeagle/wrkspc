@@ -7,7 +7,7 @@
 //! touched by tests. Scratch dirs survive when `WRKSPC_KEEP_DRILL`
 //! is set.
 //!
-//! The helpers below are consumed by whichever drill needs them —
+//! The helpers below are consumed by whichever drill needs them,
 //! each integration-test binary compiles this module on its own, so a
 //! helper unused by one binary reads as dead code there.
 #![allow(dead_code)]

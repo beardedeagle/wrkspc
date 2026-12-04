@@ -5,7 +5,7 @@
 //! delivery (visible `unknown` attempts with a feed event) instead of
 //! killing the node. Per-peer state machine: cached `PeerSession` while
 //! healthy; on spawn failure the peer enters exponential backoff and
-//! resolves to `None` — the dispatcher's existing conservative path
+//! resolves to `None`, the dispatcher's existing conservative path
 //! records the attempt unknown, never silent.
 
 use std::collections::HashMap;
@@ -91,7 +91,7 @@ struct Inner {
     configs: HashMap<String, SessionConfig>,
     sessions: tokio::sync::Mutex<HashMap<String, Arc<PeerSession>>>,
     /// Per-peer spawn serialization. A std mutex, DELIBERATELY: the map
-    /// is insert-only (entries are never mutated after creation — every
+    /// is insert-only (entries are never mutated after creation, every
     /// mutation happens under each entry's own tokio lock), so this
     /// guard is never held across an await and a poisoned guard is safe
     /// to recover. The sessions/backoff maps guard state that IS
@@ -157,7 +157,7 @@ impl SessionRegistry {
     /// store (the MCP server surface needs it); `db` is the database
     /// path (token files + bridge injection); `shutdown` is the node's
     /// shutdown signal, cloned into any HTTP listener task spawned on
-    /// demand; `hub_connected` is whether the node runs against a hub —
+    /// demand; `hub_connected` is whether the node runs against a hub,
     /// the MCP surfaces mirror it so harness posts never create local
     /// execution intents in team mode.
     pub fn new(
@@ -209,7 +209,7 @@ impl Inner {
                 let mut sessions = self.sessions.lock().await;
                 // Compare-and-remove: a concurrent resolve may have
                 // replaced the dead session with a fresh one between
-                // the read above and this lock — removing
+                // the read above and this lock, removing
                 // unconditionally would evict the LIVE session.
                 if sessions
                     .get(peer_id)
@@ -230,7 +230,7 @@ impl Inner {
         // One spawn at a time per peer; a concurrent claim that loses
         // the race re-checks the cache inside the lock.
         // The map is insert-only (entries are never mutated after
-        // creation — mutation happens under each entry's own lock), so
+        // creation, mutation happens under each entry's own lock), so
         // recovering a poisoned guard is safe.
         let spawn_lock = self
             .spawn_locks
@@ -241,14 +241,14 @@ impl Inner {
             .clone();
         let _guard = spawn_lock.lock().await;
         // The cached clone is taken before the branch so the sessions
-        // mutex guard drops at this statement — the closed-arm below
+        // mutex guard drops at this statement, the closed-arm below
         // re-locks the same mutex for the eviction and would deadlock
         // on the guard kept alive by an `if let` temporary.
         let cached = self.sessions.lock().await.get(peer_id).cloned();
         if let Some(session) = cached {
             if session.is_closed() {
                 // The cached session died while this caller waited on
-                // the spawn lock: evict it and spawn fresh — promoting
+                // the spawn lock: evict it and spawn fresh, promoting
                 // a dead binding would turn this lookup's prompt into
                 // an unknown attempt.
                 if let Some(task) = &session.http_task {
@@ -336,7 +336,7 @@ impl SessionProvider for SessionRegistry {
 /// # Errors
 ///
 /// Returns the failure reason as a string (spawn failures are degraded
-/// state, not fatal errors — the registry backs off and retries).
+/// state, not fatal errors, the registry backs off and retries).
 async fn spawn_session(
     config: &SessionConfig,
     store: &Store,
@@ -406,9 +406,9 @@ async fn spawn_session(
                 })
                 .await;
         });
-        // From here on every await is a cancellation point — the
+        // From here on every await is a cancellation point, the
         // dispatcher deadline-bounds the whole lookup and drops the
-        // future on timeout — so the listener's lifetime rides this
+        // future on timeout, so the listener's lifetime rides this
         // guard instead of the error branches below: dropping the
         // future aborts the task and closes the bound port.
         let guard = ListenerTask(Some(task));
@@ -616,7 +616,7 @@ mod tests {
         });
         // Deterministic queueing: a lookup clones the per-peer lock's
         // Arc immediately before parking on it and keeps the clone
-        // while queued — wait until BOTH lookups hold the lock (map
+        // while queued, wait until BOTH lookups hold the lock (map
         // entry + test clone + two lookup clones) before releasing
         // the first spawn to fail, so the second is guaranteed to be
         // queued (not merely scheduled) at that moment.

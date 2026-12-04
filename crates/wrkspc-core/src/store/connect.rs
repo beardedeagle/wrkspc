@@ -26,7 +26,7 @@ impl Store {
     ///
     /// For components that share the node's database without being the
     /// dispatcher (the MCP bridge serving a harness's tools): the
-    /// dispatcher lock is a role lock, not a database lock — SQLite WAL
+    /// dispatcher lock is a role lock, not a database lock. SQLite WAL
     /// serializes the actual writes. Schema ownership (migrations) also
     /// belongs to the exclusive opener: running migrations here would
     /// race the node's writer at every bridge spawn (observed: a bridge's
@@ -34,8 +34,8 @@ impl Store {
     /// wedged a turn). A shared opener against an unmigrated database
     /// fails loudly on first use instead.
     ///
-    /// * `path` — the database file.
-    /// * `owner` — the component's name (bookkeeping only).
+    /// * `path`: the database file.
+    /// * `owner`: the component's name (bookkeeping only).
     ///
     /// # Errors
     ///
@@ -48,7 +48,7 @@ impl Store {
     ///
     /// Shared openers skip BOTH migrations and the `journal_mode` pragma:
     /// each is a write-side exclusive concern. WAL mode is a permanent
-    /// database property set at creation by the exclusive opener — and
+    /// database property set at creation by the exclusive opener, and
     /// `PRAGMA journal_mode=WAL` requires an exclusive lock that does not
     /// honor `busy_timeout` (sqlx comment; observed as `database is
     /// locked` claim failures racing a bridge spawn).
@@ -131,7 +131,7 @@ impl Store {
 
     /// Acquires the OS-level exclusive lock on the `<db>.lock` sidecar.
     ///
-    /// The lock is exclusive per DATABASE — not per role label: two
+    /// The lock is exclusive per DATABASE, not per role label: two
     /// processes passing the same owner string (the production case,
     /// `wrkspc-node`/`wrkspc-hub`) cannot both hold it, and a crashed
     /// process releases it automatically when the kernel reaps its

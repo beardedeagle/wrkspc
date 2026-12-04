@@ -8,7 +8,7 @@ and embedded in this site:
 [Open the API reference](../rustdoc/wrkspc_core/index.html)
 
 The rustdoc documents the current implementation. The crates are not
-published to crates.io and carry no semver promise — they are an
+published to crates.io and carry no semver promise, they are an
 internal, product-scoped surface. Treat the book's
 [Protocols](./protocols.md) and [Hub API](./api.md) pages as the
 stable contracts; treat the rustdoc as implementation documentation

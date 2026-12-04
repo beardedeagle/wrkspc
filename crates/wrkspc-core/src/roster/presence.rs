@@ -61,10 +61,10 @@ impl Store {
                     return Ok(PresenceOutcome::Ejected { status });
                 }
                 // The node re-reports its binding every presence
-                // tick, and the docs make `harness` the display name —
+                // tick, and the docs make `harness` the display name,
                 // a changed binding shows up, with an audit row. The
                 // class is authority-pinned: a node only ever reports
-                // `harness`, so a different class is an anomaly —
+                // `harness`, so a different class is an anomaly,
                 // record the drift and change nothing.
                 let (stored_name, stored_class): (String, String) =
                     sqlx::query_as("SELECT name, class FROM peers WHERE id = ?")
@@ -141,7 +141,7 @@ impl Store {
             .bind(&now)
             .execute(&mut *tx)
             .await?;
-            // First enrolment is an audit event (system actor — the
+            // First enrolment is an audit event (system actor, the
             // operator approved the topology, the presence leg enrolled).
             Self::log_moderation(&mut tx, peer_id, "system", "enroll", None, Some(host_id)).await?;
         }
@@ -206,7 +206,7 @@ impl Store {
 
     /// Reads one roster row.
     ///
-    /// * `peer_id` — the peer to look up.
+    /// * `peer_id`: the peer to look up.
     ///
     /// # Returns
     ///
@@ -235,7 +235,7 @@ impl Store {
     /// hub round-trips. All-or-nothing; a failed fetch keeps the last
     /// known mirror (stale-but-visible, per the freshness decision).
     ///
-    /// * `entries` — the hub's current roster.
+    /// * `entries`: the hub's current roster.
     ///
     /// # Errors
     ///

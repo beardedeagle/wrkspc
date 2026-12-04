@@ -239,7 +239,7 @@ async fn rest_post(
     (status, String::from_utf8_lossy(&bytes).to_string())
 }
 
-/// Sends a stamped REST request and returns the STATUS only — for
+/// Sends a stamped REST request and returns the STATUS only, for
 /// routes whose bodies never end (SSE subscriptions), where reading
 /// the body would hang the test.
 async fn rest_status_only(
@@ -349,7 +349,7 @@ async fn attributed_send_commits_and_queues_remote_delivery() {
 
 /// An unaddressed send commits but wakes nobody: the pre-fill that
 /// used to fan a recipient-less `message/send` out to every other
-/// member is gone — routing is mention/explicit only, and a room must
+/// member is gone, routing is mention/explicit only, and a room must
 /// not re-broadcast because the node simply didn't say who.
 #[tokio::test]
 async fn unaddressed_send_commits_and_wakes_nobody() {
@@ -493,7 +493,7 @@ async fn unstamped_requests_pass_through_without_translation() {
     let router = router_under_test(store.clone()).await;
 
     // No stamped header (plain-TCP serving): the SDK accepts the
-    // task, but no store translation runs — sender attribution is
+    // task, but no store translation runs, sender attribution is
     // only trusted from the verified connection.
     let (status, _) = post(
         router,
@@ -511,7 +511,7 @@ async fn unstamped_requests_pass_through_without_translation() {
 }
 
 /// The node's outbound loop marks a message hub-sent only on a
-/// parseable success — a re-send the hub already committed must
+/// parseable success, a re-send the hub already committed must
 /// therefore come back as a success, never an error envelope.
 /// Live defect: the laptop's agy reply committed on the hub
 /// (`c268f601`) while the node kept re-sending its local copy
@@ -572,8 +572,8 @@ async fn seeded_delivery(
 }
 
 /// C-1: task reads and cancels are scoped to the presenting host's own
-/// delivery queue. Another host's task — or any task under a foreign
-/// or missing context — is refused with a parseable JSON-RPC error
+/// delivery queue. Another host's task, or any task under a foreign
+/// or missing context, is refused with a parseable JSON-RPC error
 /// envelope before the SDK handler ever sees it, and the refusal
 /// confirms nothing about the task's existence.
 #[tokio::test]
@@ -607,7 +607,7 @@ async fn task_reads_and_cancels_are_scoped_to_the_presenting_host_queue() {
         );
     }
 
-    // ListTasks with a foreign contextId — and with none at all — is
+    // ListTasks with a foreign contextId (and with none at all) is
     // refused: the queue name must be the presenting host.
     for params in [
         serde_json::json!({ "contextId": "node-other" }),
@@ -724,12 +724,12 @@ async fn rest_task_routes_are_host_queue_scoped() {
     assert_eq!(response.status(), axum::http::StatusCode::OK);
 }
 
-// ─── Every registered send entry point runs acceptance ───
+// ---- Every registered send entry point runs acceptance ----
 
 /// Both REST unary spellings run the SAME verified-identity acceptance
 /// as the JSON-RPC surface: the legacy slash alias (/rest/message/send)
-/// splits into two path segments and must match ["message", "send"] —
-/// never a single segment containing the unsplit path — and the
+/// splits into two path segments and must match ["message", "send"],
+/// never a single segment containing the unsplit path, and the
 /// canonical colon spelling (/rest/message:send) stays guarded too.
 /// Each committed send also queues the remote delivery task.
 #[tokio::test]
@@ -833,11 +833,11 @@ async fn streaming_sends_are_refused_before_the_sdk() {
     assert_eq!(total, 0, "no streaming send may commit or fan out");
 }
 
-// ─── Continuation taskId is authorized before the SDK ───
+// ---- Continuation taskId is authorized before the SDK ----
 
 /// A send naming another host's delivery task (or any unreadable task)
 /// is refused with the fail-closed host-queue rule BEFORE the SDK
-/// handler can load or mutate it — on both send transports — and the
+/// handler can load or mutate it (on both send transports) and the
 /// task blob stays byte-identical.
 #[tokio::test]
 async fn foreign_task_continuation_is_refused_before_the_sdk() {
@@ -905,7 +905,7 @@ async fn foreign_task_continuation_is_refused_before_the_sdk() {
 }
 
 /// A continuation naming the PRESENTING host's own queue passes the
-/// authorization gate (the SDK verdict — not a middleware 403 — is
+/// authorization gate (the SDK verdict (not a middleware 403) is
 /// what comes back).
 #[tokio::test]
 async fn own_queue_task_continuation_is_authorized() {
@@ -934,7 +934,7 @@ async fn own_queue_task_continuation_is_authorized() {
     );
 }
 
-// ─── Canonical task-action suffixes authorize correctly ───
+// ---- Canonical task-action suffixes authorize correctly ----
 
 /// The canonical `:cancel`/`:subscribe` spellings authorize the SAME
 /// host-queue rule as the legacy slash forms: the owning host's
@@ -963,8 +963,8 @@ async fn canonical_task_action_suffixes_are_host_queue_scoped() {
     }
 
     // The owning host's canonical actions pass authorization and reach
-    // the SDK (whose own verdicts — a cancel result, a subscription
-    // stream/error — are not middleware refusals).
+    // the SDK (whose own verdicts, a cancel result, a subscription
+    // stream/error, are not middleware refusals).
     let status =
         rest_status_only(router.clone(), "POST", format!("/rest/tasks/{own}:cancel")).await;
     assert_ne!(
@@ -985,9 +985,9 @@ async fn canonical_task_action_suffixes_are_host_queue_scoped() {
     );
 }
 
-// ───  (wire side): committed routing stays authoritative ───
+// ---- (wire side): committed routing stays authoritative ----
 
-/// An EXPLICITLY EMPTY recipient list is a node's committed routing —
+/// An EXPLICITLY EMPTY recipient list is a node's committed routing,
 /// the hub must not re-infer @mentions from the body. The same post
 /// with the recipients field ABSENT keeps mention inference (fresh
 /// callers).
@@ -1076,21 +1076,21 @@ async fn explicit_empty_recipient_list_stays_authoritative_at_the_hub() {
     assert_eq!(total, 1, "an absent field keeps mention inference");
 }
 
-// ───  (wire side): replay fan-out uses committed authority ───
+// ---- (wire side): replay fan-out uses committed authority ----
 
 /// Replay fan-out authority comes from the COMMITTED message state,
 /// never the retry payload's flag: a replay of an executable message
 /// whose delivery task is still missing (the supported partial-fan-out
 /// window) rebuilds that task as executable even when the retry itself
-/// carries executionRequested=false. (The opposite direction — a
-/// mail-only message replayed with executionRequested=true — is
+/// carries executionRequested=false. (The opposite direction, a
+/// mail-only message replayed with executionRequested=true, is
 /// rejected by the store's replay authority check before fan-out.)
 #[tokio::test]
 async fn replay_fanout_uses_committed_authority_not_the_retry_flag() {
     let (store, conversation) = seeded().await;
 
     // Phase 1: accept an EXECUTABLE message on a hub whose local host
-    // equals codex's own host — the fan-out skip leaves the committed
+    // equals codex's own host, the fan-out skip leaves the committed
     // recipient row WITHOUT a delivery task. Committed authority:
     // execution_requested = true.
     let router = router_with_local_host(store.clone(), "node-test-1".to_string()).await;
@@ -1119,8 +1119,8 @@ async fn replay_fanout_uses_committed_authority_not_the_retry_flag() {
     // Phase 2: the real hub replays the same message with
     // executionRequested=false and an explicit-empty recipient list.
     // The store accepts (no escalation), and the wire-side fan-out
-    // must rebuild the missing task from the COMMITTED message state —
-    // executable — not the retry's false.
+    // must rebuild the missing task from the COMMITTED message state,
+    // executable, not the retry's false.
     let router = router_under_test(store.clone()).await;
     let (status, text) = post(
         router,
@@ -1151,7 +1151,7 @@ async fn replay_fanout_uses_committed_authority_not_the_retry_flag() {
 }
 
 /// A sender may subscribe to ITS OWN accepted task through the
-/// hub gate — the envelope's origin linkage proves the sender's host
+/// hub gate, the envelope's origin linkage proves the sender's host
 /// even though the accepted task's context is a conversation, not a
 /// delivery queue. Any other host is still refused.
 #[tokio::test]

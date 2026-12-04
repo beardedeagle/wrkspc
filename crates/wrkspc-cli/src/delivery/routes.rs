@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 ///
 /// First claim wins; a same-host re-claim is idempotent; a foreign
 /// claim returns the claimant. Stuck claims (dead node) are visible in
-/// the feed and operator-released — no TTL, by design.
+/// the feed and operator-released, no TTL, by design.
 pub(crate) async fn delivery_claim(
     State(state): State<DeliveryState>,
     headers: HeaderMap,
@@ -43,7 +43,7 @@ pub(crate) async fn delivery_claim(
                 .map(|envelope| envelope.conversation_id);
             // Which peer's delivery this is. Every agent on a host
             // presents the same client certificate, so the host alone
-            // cannot say whose mail was consumed — the envelope says.
+            // cannot say whose mail was consumed, the envelope says.
             let recipient_peer = wrkspc_core::DeliveryEnvelope::from_task_json(&task.task_json)
                 .map(|envelope| envelope.recipient_peer)
                 .unwrap_or_default();
@@ -124,7 +124,7 @@ pub(crate) async fn delivery_claim(
 /// executable delivery transitions to the non-terminal `working` state
 /// and becomes terminal only when the node reports the attempt's
 /// result through [`delivery_report`]; a mail-only delivery (no
-/// execution requested) completes at the ack — receipt is its whole
+/// execution requested) completes at the ack, receipt is its whole
 /// lifecycle. A repeated ack from the owning host is idempotent-
 /// success (crash retry).
 pub(crate) async fn delivery_ack(
@@ -140,7 +140,7 @@ pub(crate) async fn delivery_ack(
         Ok(task) => task,
         Err((code, message)) => return (code, message).into_response(),
     };
-    // The typed envelope — a payload without one is not a delivery
+    // The typed envelope, a payload without one is not a delivery
     // task.
     let Some(envelope) = wrkspc_core::DeliveryEnvelope::from_task_json(&task.task_json) else {
         return (StatusCode::CONFLICT, "not a delivery task").into_response();
@@ -189,7 +189,7 @@ pub(crate) async fn delivery_ack(
     }
 
     // The exclusive claim is the fence: only the host that claimed at
-    // poll time may ack (double-attach enforcement — a second node with
+    // poll time may ack (double-attach enforcement, a second node with
     // the same cert can never complete, or even mirror, this delivery).
     match state.store.delivery_claim(&body.task_id).await {
         Ok(Some((claimant_host, claimant_instance, _)))
@@ -230,7 +230,7 @@ pub(crate) async fn delivery_ack(
     }
 
     // The transition: an executable delivery becomes WORKING (the
-    // node has the message and will attempt it — terminal states are
+    // node has the message and will attempt it, terminal states are
     // reserved for the outcome report), a mail-only delivery becomes
     // COMPLETED (receipt is its whole lifecycle). Either way the task
     // must never read completed before the delivery's own contract
@@ -339,7 +339,7 @@ pub(crate) async fn delivery_report(
             return (StatusCode::CONFLICT, "task payload is not valid JSON").into_response();
         }
     };
-    // The typed envelope — a payload without one is not a delivery
+    // The typed envelope, a payload without one is not a delivery
     // task.
     let Some(envelope) = wrkspc_core::DeliveryEnvelope::from_task_json(&task.task_json) else {
         return (StatusCode::CONFLICT, "not a delivery task").into_response();
@@ -439,9 +439,9 @@ pub(crate) async fn delivery_report(
             return (StatusCode::INTERNAL_SERVER_ERROR, "delivery report failed").into_response();
         }
     }
-    // The sender's accepted task — when the message came from a
+    // The sender's accepted task, when the message came from a
     // remote node, the envelope's origin IS that task's id on this
-    // hub — must see this terminal outcome: that is the documented
+    // hub, must see this terminal outcome: that is the documented
     // streaming-results path, and the subscribe transport tails it.
     // The first outcome wins: a later conflicting report can never
     // rewrite a terminal record, and a mirror failure must not fail
@@ -496,7 +496,7 @@ pub(crate) async fn delivery_report(
         }
     }
     // A final terminal state completes the reconciliation loop: the
-    // hub's mirrored unknown row (if any) is consumed — scoped to the
+    // hub's mirrored unknown row (if any) is consumed, scoped to the
     // authorized (task, host) tuple, so a report can never erase
     // another host's mirror. A failed consumption is logged: the mirror
     // would otherwise linger indefinitely with no operator-visible
@@ -510,9 +510,9 @@ pub(crate) async fn delivery_report(
     }
     // Guidance consumption ack (hub→node propagation loop): the node
     // reports which authoritative rows rode a successful prompt; the
-    // hub marks them delivered — scoped to THIS delivery's validated
+    // hub marks them delivered, scoped to THIS delivery's validated
     // conversation, so a report can never acknowledge another
-    // conversation's guidance. Idempotent — unknown ids (node-local
+    // conversation's guidance. Idempotent, unknown ids (node-local
     // guidance) are no-ops.
     if !body.guidance_delivered.is_empty() {
         let ids: Vec<&str> = body.guidance_delivered.iter().map(String::as_str).collect();

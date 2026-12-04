@@ -112,7 +112,7 @@ impl AppState {
     /// flags: `queue_remote_deliveries` is hub mode (operator posts
     /// queue delivery tasks for remote-host recipients); `hub_role` is
     /// the operator surface that owns the shared store (conversation
-    /// creation — the node role returns 404 for it, a node-created
+    /// creation, the node role returns 404 for it, a node-created
     /// conversation would never reach the hub); `hub_connected` marks a
     /// connected node that mirrors hub-owned state (hub-owned mutations
     /// refuse loudly). `deny` is the hub's live certificate-serial
@@ -219,7 +219,7 @@ pub fn router(state: AppState) -> axum::Router {
         .with_state(state)
 }
 
-/// Releases a stuck delivery claim (operator moderation op — claims have
+/// Releases a stuck delivery claim (operator moderation op, claims have
 /// no TTL by design, so a dead node's claim blocks the delivery until
 /// the operator releases it). Idempotent.
 async fn release_delivery_claim(

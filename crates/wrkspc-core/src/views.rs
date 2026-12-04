@@ -2,7 +2,7 @@
 //! (messages with per-recipient delivery state), active fences, and
 //! unknown attempts awaiting reconciliation.
 //!
-//! These are pure queries over the committed state — the UI consumes them
+//! These are pure queries over the committed state, the UI consumes them
 //! read-only; every mutation goes through the moderation ops so fences and
 //! events stay on the single committed path.
 
@@ -94,7 +94,7 @@ impl Store {
         .await?;
         // Members are assembled in Rust in enrolment (joined_at) order:
         // GROUP_CONCAT's member order is unspecified, so the same room
-        // serialized differently run to run — and the LEFT JOIN keeps
+        // serialized differently run to run, and the LEFT JOIN keeps
         // zero-member rooms (freshly created, or fully removed by the
         // authoritative mirror) visible in the operator list.
         let mut conversations: Vec<ConversationView> = Vec::new();
@@ -128,7 +128,7 @@ impl Store {
     /// Lists a conversation's transcript, oldest first, with per-recipient
     /// delivery states.
     ///
-    /// * `conversation_id` — the conversation.
+    /// * `conversation_id`: the conversation.
     ///
     /// # Errors
     ///
@@ -161,13 +161,13 @@ impl Store {
     }
 
     /// The latest `window` messages of a conversation, oldest first,
-    /// with their delivery rows — the transcript's initial bounded
+    /// with their delivery rows, the transcript's initial bounded
     /// load. A client that would otherwise page an entire
     /// room into memory at startup only ever sees this window, and
     /// can request the full list on demand.
     ///
-    /// * `conversation_id` — the room.
-    /// * `window` — the maximum number of most recent messages.
+    /// * `conversation_id`: the room.
+    /// * `window`: the maximum number of most recent messages.
     pub async fn list_messages_window(
         &self,
         conversation_id: &str,
@@ -195,7 +195,7 @@ impl Store {
         // with years of delivery history costs the window, not the whole
         // conversation. (The old conversation-wide fetch built a
         // per-message index for every historical row and then discarded
-        // the out-of-window entries — unbounded work behind a bounded
+        // the out-of-window entries, unbounded work behind a bounded
         // API.) The exact selected ids are bound (not a second ORDER/LIMIT
         // projection), so a created_at tie can never fetch rows for a
         // message the outer query did not return. Chunked so a huge
@@ -220,9 +220,9 @@ impl Store {
     }
 
     /// Joins delivery rows onto fetched message rows. The CALLER decides
-    /// the delivery fetch's scope — the full-history list passes the
+    /// the delivery fetch's scope, the full-history list passes the
     /// conversation-wide rows, the bounded window passes only the rows
-    /// for its selected ids — so no delivery row outside the caller's
+    /// for its selected ids, so no delivery row outside the caller's
     /// message set is ever materialized here.
     fn assemble_messages(
         &self,
@@ -230,7 +230,7 @@ impl Store {
         deliveries: Vec<sqlx::sqlite::SqliteRow>,
     ) -> Result<Vec<MessageView>> {
         // One pass into a per-message index, then O(1) lookups: the
-        // transcript assembly is O(M + R), not O(M × R) — with large
+        // transcript assembly is O(M + R), not O(M × R), with large
         // rooms the quadratic filter made the view 15× slower.
         let mut deliveries_by_message: std::collections::HashMap<String, Vec<DeliveryView>> =
             std::collections::HashMap::new();
@@ -263,7 +263,7 @@ impl Store {
 
     /// Lists a conversation's active moderation fences.
     ///
-    /// * `conversation_id` — the conversation.
+    /// * `conversation_id`: the conversation.
     ///
     /// # Errors
     ///

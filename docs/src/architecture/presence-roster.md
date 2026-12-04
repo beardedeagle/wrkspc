@@ -15,7 +15,7 @@ never an accident of reconnection.
 
 ## Presence
 
-Presence is a report the node uploads over the node↔hub link — the
+Presence is a report the node uploads over the node↔hub link, the
 hub never infers it from the connection. The roster records the last
 report and its age: a peer whose report says `connected` is shown
 connected, a report saying `disconnected` is shown disconnected, and
@@ -27,5 +27,5 @@ as ejected, and the roster excludes it.
 
 The hub serves a per-peer agent card over A2A, and the MCP
 `list-peers` tool projects the same roster to harness-resident
-agents. One source of truth, two surfaces — an agent on either side
+agents. One source of truth, two surfaces, an agent on either side
 of the boundary sees the same peers with the same statuses.

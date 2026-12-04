@@ -62,7 +62,7 @@ async fn seeded() -> (Store, String) {
 }
 
 /// Spawns the dispatcher over `provider`; returns the shutdown sender
-/// and the handle (kept alive — dropping the handle ends the run loop,
+/// and the handle (kept alive, dropping the handle ends the run loop,
 /// since it holds the only command-channel sender).
 fn spawn_dispatcher(
     store: Store,
@@ -83,13 +83,13 @@ fn spawn_dispatcher(
 
 /// Two independent adapters may return the same session id. The
 /// busy gate is keyed by PEER id, so a held turn for peer A must not
-/// block peer B's dispatch — the collision must not conflate sessions.
+/// block peer B's dispatch, the collision must not conflate sessions.
 #[tokio::test]
 async fn shared_session_ids_do_not_serialize_distinct_peers() {
     let (store, _conversation) = seeded().await;
 
     // Two distinct drivers advertising the SAME adapter-chosen session
-    // id (independent adapters have no shared namespace — the
+    // id (independent adapters have no shared namespace, the
     // repository fake returns `fake-N` per process).
     let held = common::FakeDriver::new(common::Mode::BlockUntilCancel);
     let free = common::FakeDriver::new(common::Mode::Respond(StopReason::EndTurn));
@@ -148,7 +148,7 @@ async fn nonresponsive_lookup_does_not_block_cancel_or_shutdown() {
     });
 
     // While the lookup hangs, the command loop still services a cancel
-    // (the intent is still queued — no attempt exists yet).
+    // (the intent is still queued, no attempt exists yet).
     let messages = store.list_messages(&conversation).await.unwrap();
     let message_id = messages[0].id.clone();
     let outcome = handle
@@ -215,7 +215,7 @@ async fn lookup_timeout_leaves_the_intent_queued_for_retry() {
     });
 
     // Let the first lookup hit its deadline: the intent must stay
-    // queued — no unknown attempt may appear.
+    // queued, no unknown attempt may appear.
     tokio::time::sleep(Duration::from_millis(700)).await;
     assert!(
         store.unknown_attempts().await.unwrap().is_empty(),
@@ -260,7 +260,7 @@ async fn repeated_lookup_timeouts_degrade_to_unknown() {
     });
 
     // Three consecutive deadlines (~300ms each at this config) and the
-    // attempt must surface — the earlier sweeps keep it queued.
+    // attempt must surface, the earlier sweeps keep it queued.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     let mut degraded = None;
     while degraded.is_none() {
@@ -293,7 +293,7 @@ async fn repeated_lookup_timeouts_degrade_to_unknown() {
     let _ = shutdown_tx.send(());
 }
 
-/// A drive task that panics reconciles its attempt as unknown —
+/// A drive task that panics reconciles its attempt as unknown,
 /// the session is freed by the guard, but the attempt is blocked until
 /// the operator decides, and the failure is visible in the feed.
 #[tokio::test]
@@ -366,7 +366,7 @@ async fn panicked_drive_reconciles_the_attempt_unknown() {
             .collect::<Vec<_>>(),
     );
     // The session slot was freed by the guard; the OTHER peer's
-    // no-binding path also reconciles unknown — both are visible, and
+    // no-binding path also reconciles unknown, both are visible, and
     // the panicked attempt is among them.
     let unknown = store.unknown_attempts().await.unwrap();
     assert_eq!(
@@ -378,7 +378,7 @@ async fn panicked_drive_reconciles_the_attempt_unknown() {
 }
 
 /// An adapter emitting faster than the receiver drains must
-/// leave a visible capture gap — never a silent truncation.
+/// leave a visible capture gap, never a silent truncation.
 #[tokio::test]
 async fn broadcast_lag_commits_a_capture_gap_and_keeps_recording() {
     let (store, conversation) = seeded().await;
@@ -642,7 +642,7 @@ impl SessionDriver for HungCancelDriver {
 
 /// A hung adapter cancel future must never block the dispatcher: the
 /// durable cancellation is recorded, the caller is answered, and the
-/// flag arm closes the turn deterministically — all while the adapter
+/// flag arm closes the turn deterministically, all while the adapter
 /// interrupt task sits parked on the nonresponsive cancel.
 #[tokio::test]
 async fn hung_adapter_cancel_never_blocks_the_dispatcher() {
@@ -689,7 +689,7 @@ async fn hung_adapter_cancel_never_blocks_the_dispatcher() {
     );
 
     // The deadline-bounded await expires (the adapter never confirms):
-    // the attempt must go UNKNOWN, never a synthetic Canceled — a
+    // the attempt must go UNKNOWN, never a synthetic Canceled, a
     // synthetic terminal state would release the busy slot while the
     // ACP request still streams, and the next turn would steal its
     // chunks.
@@ -764,8 +764,8 @@ async fn hung_adapter_cancel_never_blocks_the_dispatcher() {
     let _ = shutdown_tx.send(());
 }
 
-/// A provider whose binding the test can replace mid-run — the
-/// registry's evict-dead-session-and-spawn-new behavior — with a
+/// A provider whose binding the test can replace mid-run, the
+/// registry's evict-dead-session-and-spawn-new behavior, with a
 /// lookup counter for sweep observability.
 struct SwappableProvider {
     binding: std::sync::Mutex<Option<SessionBinding>>,
@@ -803,7 +803,7 @@ impl SessionProvider for SwappableProvider {
 }
 
 /// Quarantine release: the busy slot an unconfirmed mid-turn cancel
-/// retains is freed once the peer binds a DIFFERENT session — the old
+/// retains is freed once the peer binds a DIFFERENT session, the old
 /// turn's transport is provably gone (the registry replaces a session
 /// only when the old one closes), so a quarantined peer is never
 /// wedged until restart when the adapter moves on.
@@ -862,7 +862,7 @@ async fn quarantine_releases_when_the_peer_binds_a_new_session() {
     .await;
 
     // The operator reconciles the unknown attempt: the intent becomes
-    // due again, sweeps resume — and every sweep performs a lookup, so
+    // due again, sweeps resume, and every sweep performs a lookup, so
     // lookup growth is the positive sweep point. The quarantine must
     // still hold while the peer binds the SAME session.
     store
@@ -959,7 +959,7 @@ async fn slow_lookups_reserve_one_task_per_intent() {
     .await;
 
     // Let many ticks elapse with both lookups parked: the reservation
-    // must hold the count at exactly two (one per intent) — the
+    // must hold the count at exactly two (one per intent), the
     // positive wait above proves the lookups started before this
     // negative hold.
     tokio::time::sleep(Duration::from_millis(200)).await;

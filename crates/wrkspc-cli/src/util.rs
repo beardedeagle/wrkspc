@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 /// Canonicalizes the database path (CU-10).
 ///
-/// The nearest EXISTING ancestor is fully resolved — symlinks
-/// included — and the remaining tail is re-appended. The same
+/// The nearest EXISTING ancestor is fully resolved, symlinks
+/// included, and the remaining tail is re-appended. The same
 /// database reached through a symlink alias therefore maps to the
 /// same canonical path, so sidecar token keys and the node instance
 /// id do not change across restarts that spell the path differently.
@@ -71,7 +71,7 @@ pub fn canonical_db_path(path: &Path) -> Result<PathBuf, std::io::Error> {
 /// is refused, a file owned by another user is refused, group/world
 /// permission bits are tightened to 0600 before the value is
 /// returned, and every read error other than a missing file is
-/// REPORTED — never treated as permission to rotate identity.
+/// REPORTED, never treated as permission to rotate identity.
 ///
 /// `path` is the sidecar path.
 ///
@@ -87,7 +87,7 @@ pub async fn load_existing_token(path: &Path) -> Result<Option<String>, String> 
     load_existing_token_sync(path)
 }
 
-/// The synchronous core of [`load_existing_token`] — the platform
+/// The synchronous core of [`load_existing_token`], the platform
 /// file store (a synchronous trait) uses this directly.
 pub fn load_existing_token_sync(path: &Path) -> Result<Option<String>, String> {
     match read_token_file(path)? {
@@ -117,7 +117,7 @@ fn read_token_file(path: &Path) -> Result<TokenFileRead, String> {
         Ok(meta) => {
             if meta.file_type().is_symlink() {
                 return Err(format!(
-                    "token file {} is a symlink — refusing to read or follow it",
+                    "token file {} is a symlink: refusing to read or follow it",
                     path.display()
                 ));
             }
@@ -147,7 +147,7 @@ fn read_token_file(path: &Path) -> Result<TokenFileRead, String> {
 
 fn empty_token_error(path: &Path) -> String {
     format!(
-        "token file {} exists but is empty — remove it to generate a token",
+        "token file {} exists but is empty: remove it to generate a token",
         path.display()
     )
 }
@@ -155,7 +155,7 @@ fn empty_token_error(path: &Path) -> String {
 /// How many times a create-contention reader re-checks an EMPTY token
 /// file before treating it as a settled empty credential. Between a
 /// concurrent creator's exclusive open and its write, the file exists
-/// but holds no bytes — that window is publication, not policy input.
+/// but holds no bytes, that window is publication, not policy input.
 /// A file that is STILL empty once the window passes fails closed,
 /// exactly like the strict loader.
 const PUBLICATION_SETTLE_ATTEMPTS: u32 = 20;
@@ -211,7 +211,7 @@ fn validate_token_ownership(meta: &std::fs::Metadata, path: &Path) -> Result<(),
     let euid = unsafe { libc::geteuid() };
     if meta.uid() != euid {
         return Err(format!(
-            "token file {} is owned by uid {} — refusing to read it",
+            "token file {} is owned by uid {}: refusing to read it",
             path.display(),
             meta.uid()
         ));
@@ -235,7 +235,7 @@ fn validate_token_ownership(meta: &std::fs::Metadata, path: &Path) -> Result<(),
 /// `create_new`, the loser re-reads the winner's file, and every
 /// caller returns the SAME value. The write is synced to disk before
 /// the token is handed out. An existing empty file, a symlink, a
-/// foreign owner, or a read failure is an ERROR — the credential is
+/// foreign owner, or a read failure is an ERROR, the credential is
 /// never silently rotated (CU-02). The settling read sleeps with a
 /// tokio timer, so a runtime caller never blocks an executor worker
 /// during a concurrent creator's publication window.
@@ -269,13 +269,13 @@ pub async fn stable_token(db: &Path, tag: &str) -> Result<String, String> {
     match load_existing_token_settling_async(&path).await? {
         Some(token) => Ok(token),
         None => Err(format!(
-            "token file {} appeared during creation — refusing to rotate it",
+            "token file {} appeared during creation: refusing to rotate it",
             path.display()
         )),
     }
 }
 
-/// The synchronous core of [`stable_token`] — the platform file store
+/// The synchronous core of [`stable_token`], the platform file store
 /// (a synchronous trait) and threaded callers use this directly; the
 /// settling read sleeps on the calling thread, so it belongs on
 /// blocking threads, never on the runtime.
@@ -291,16 +291,16 @@ pub fn stable_token_sync(db: &Path, tag: &str) -> Result<String, String> {
     match load_existing_token_settling(&path)? {
         Some(token) => Ok(token),
         None => Err(format!(
-            "token file {} appeared during creation — refusing to rotate it",
+            "token file {} appeared during creation: refusing to rotate it",
             path.display()
         )),
     }
 }
 
 /// The exclusive-create half of the stable-token flow (CU-02), shared
-/// by the sync and async wrappers: a `create_new` open — plus
+/// by the sync and async wrappers: a `create_new` open, plus
 /// `O_NOFOLLOW` and 0600 at open on Unix, the owner-only DACL applied
-/// before the first byte on Windows — then the write and sync. Returns
+/// before the first byte on Windows, then the write and sync. Returns
 /// `Ok(true)` when THIS caller created and published the token,
 /// `Ok(false)` when a concurrent creator won the race.
 ///
@@ -399,7 +399,7 @@ pub(crate) mod win_acl {
 
     /// The token's default owner SID. On an elevated token (admin
     /// ssh session, service account) the OS assigns newly created
-    /// objects to TOKEN_OWNER — often the Administrators group — not
+    /// objects to TOKEN_OWNER (often the Administrators group) not
     /// TOKEN_USER, so a file this very process creates can legitimately
     /// carry the token-owner SID. Both SIDs must pass the ownership
     /// check.
@@ -436,7 +436,7 @@ pub(crate) mod win_acl {
     /// information and copies the SID bytes out.
     fn token_sid(token: HANDLE, class: TOKEN_INFORMATION_CLASS) -> Result<Vec<u8>, String> {
         let mut needed: u32 = 0;
-        // SAFETY: the documented sizing call — a null buffer with a
+        // SAFETY: the documented sizing call, a null buffer with a
         // zero length reports the required size in `needed`.
         let _ = unsafe { GetTokenInformation(token, class, ptr::null_mut(), 0, &mut needed) };
         if needed == 0 {
@@ -546,7 +546,7 @@ pub(crate) mod win_acl {
     /// DACL already applied: one exclusive `CreateFileW` open carries
     /// `WRITE_DAC | WRITE_OWNER` (std `OpenOptions` opens with
     /// `GENERIC_WRITE` alone, which Windows refuses for
-    /// `SetSecurityInfo` — ERROR_ACCESS_DENIED), and the DACL lands on
+    /// `SetSecurityInfo`: ERROR_ACCESS_DENIED), and the DACL lands on
     /// that handle BEFORE the first secret byte is written, so no
     /// instant of the file ever carries a broader ACL; the handle
     /// closes the path-TOCTOU window. `create_new` semantics: a
@@ -684,7 +684,7 @@ pub(crate) mod win_acl {
         };
         if !owned_by_us {
             return Err(format!(
-                "token file {} is owned by another user — refusing to read it",
+                "token file {} is owned by another user: refusing to read it",
                 path.display()
             ));
         }

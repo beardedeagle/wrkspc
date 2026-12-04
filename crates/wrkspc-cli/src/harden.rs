@@ -1,9 +1,9 @@
 //! Process hardening installed before anything sensitive is read.
 //!
-//! A TLS private key is parsed into process memory at startup — `hub run`
+//! A TLS private key is parsed into process memory at startup, `hub run`
 //! through rustls-pki-types `PemObject` parsing, the node by reading its
 //! client key
-//! into a buffer for `reqwest` — and a panic after that point would otherwise
+//! into a buffer for `reqwest`, and a panic after that point would otherwise
 //! let the kernel write a core image containing it. The guard below runs before
 //! either parse, so no crash of this process can produce a dump with a key in
 //! it.

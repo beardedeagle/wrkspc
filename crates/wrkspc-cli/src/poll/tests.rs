@@ -229,7 +229,7 @@ async fn two_nodes_sharing_one_cert_cannot_double_dispatch() {
     .await;
     assert_eq!(outcome_a.processed, 1);
 
-    // Node B (same host id, same cert — the double-attach shape)
+    // Node B (same host id, same cert, the double-attach shape)
     // loses the claim and mirrors NOTHING.
     let store_b = Store::open_in_memory("poll-double-b").await.unwrap();
     store_b
@@ -273,7 +273,7 @@ async fn two_nodes_sharing_one_cert_cannot_double_dispatch() {
 }
 
 /// C-2 (node half): a hub moderation gate refuses the claim, and the
-/// node skips WITHOUT mirroring — nothing becomes locally executable
+/// node skips WITHOUT mirroring, nothing becomes locally executable
 /// against the hub's verdict, and the ack never runs.
 #[tokio::test]
 async fn gated_delivery_never_mirrors_or_acks() {
@@ -309,7 +309,7 @@ async fn gated_delivery_never_mirrors_or_acks() {
         }
     );
     // Nothing mirrored: no local task marker, no message record, no
-    // execution intent — and the ack callback never ran.
+    // execution intent, and the ack callback never ran.
     assert!(store.task_get("task-gated").await.unwrap().is_none());
     assert!(
         store
@@ -322,8 +322,8 @@ async fn gated_delivery_never_mirrors_or_acks() {
     assert!(acked.is_empty(), "a gated delivery is never acked");
 }
 
-/// A co-hosted echo — a message this node propagated upward
-/// returning as a hub delivery — maps back onto the ORIGINAL local
+/// A co-hosted echo, a message this node propagated upward
+/// returning as a hub delivery, maps back onto the ORIGINAL local
 /// row: no second message, no second execution intent.
 #[tokio::test]
 async fn cohosted_echo_maps_back_to_the_original_local_message() {
@@ -342,7 +342,7 @@ async fn cohosted_echo_maps_back_to_the_original_local_message() {
         .await
         .unwrap();
 
-    // The local origin: codex posts to agy with execution — one
+    // The local origin: codex posts to agy with execution, one
     // eligible intent.
     let origin_id = match store
         .accept_message(
@@ -409,7 +409,7 @@ async fn cohosted_echo_maps_back_to_the_original_local_message() {
     .await;
     assert_eq!(outcome.processed, 1);
 
-    // Still exactly ONE eligible intent, one accepted message — the
+    // Still exactly ONE eligible intent, one accepted message, the
     // echo did not mint a second execution.
     assert_eq!(
         store.due_intents().await.unwrap().len(),
@@ -466,7 +466,7 @@ async fn outbound_messages_reach_the_hub_and_are_ledgered() {
 
     // A real hub: the A2A surface over a loopback listener. The
     // request is unstamped, so the acceptance middleware passes it
-    // through — this test pins the WIRE contract (the SDK's own
+    // through, this test pins the WIRE contract (the SDK's own
     // parser accepts the send) and the ledger behavior.
     let hub_store = Store::open_in_memory("sync-hub").await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -21,10 +21,10 @@ version="${1#v}"
 # The image job runs independently of tarball publication, so it must
 # enforce the same version policy as `release-publish` before touching
 # the registry: stable X.Y.Z only (a prerelease like 0.1.0-rc.1 is
-# refused — `latest` is never replaced by a non-release), and the tag
+# refused, `latest` is never replaced by a non-release), and the tag
 # must name the workspace's declared version (a tag naming one version
 # must never wrap another's binaries). The shape whitelist requires
-# digits between the dots — `1..3` and bare `.` runs are rejected, not
+# digits between the dots, `1..3` and bare `.` runs are rejected, not
 # just filtered by charset.
 if ! printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
     refuse "refusing non-stable version '$version' (want X.Y.Z, no prerelease)"

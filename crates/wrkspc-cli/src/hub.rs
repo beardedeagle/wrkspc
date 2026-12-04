@@ -1,8 +1,8 @@
-//! The hub role: coordinator without harness control (D-13).
+//! The hub role: coordinator without harness control.
 //!
-//! Runs the A2A surface over a hub-owned store — plain TCP for single-machine
+//! Runs the A2A surface over a hub-owned store, plain TCP for single-machine
 //! parity or mutual TLS (rustls `WebPkiClientVerifier`, optional serial
-//! deny-list) for team mode — plus an optional operator UI. No ACP, no
+//! deny-list) for team mode, plus an optional operator UI. No ACP, no
 //! dispatcher, no harness spawning: remote coordination, never remote
 //! execution.
 
@@ -138,7 +138,7 @@ pub async fn run_hub(args: HubRunArgs) -> Result<(), Box<dyn std::error::Error>>
     let mut tasks = Vec::new();
 
     // Operator UI (optional): same surface as the node role; the cancel
-    // seam is a no-op here — the hub has no local sessions to interrupt.
+    // seam is a no-op here, the hub has no local sessions to interrupt.
     // It shares the TLS surface's revocation set, so bans/restores
     // through EITHER listener update the same live deny set.
     if let Some(bind) = args.ui {
@@ -240,7 +240,7 @@ pub async fn run_hub(args: HubRunArgs) -> Result<(), Box<dyn std::error::Error>>
                         move |certs| {
                             // With the optional verifier a connection may
                             // present no certificate (the browser); allow
-                            // it unstamped — the stamp gate keeps it off
+                            // it unstamped, the stamp gate keeps it off
                             // the A2A routes. Presented chains that
                             // resolve to a serial on the deny-list are
                             // still dropped. The stamped identity is the
@@ -383,7 +383,7 @@ pub async fn run_hub(args: HubRunArgs) -> Result<(), Box<dyn std::error::Error>>
     };
     tasks.push(a2a_task);
 
-    tracing::info!("wrkspc hub running — ctrl-c to stop");
+    tracing::info!("wrkspc hub running; ctrl-c to stop");
     tokio::signal::ctrl_c().await?;
     tracing::info!("shutdown requested");
     let _ = shutdown_tx.send(true);
@@ -395,7 +395,7 @@ pub async fn run_hub(args: HubRunArgs) -> Result<(), Box<dyn std::error::Error>>
 
 /// Builds the hub TLS acceptor: server cert + optional client certs
 /// chained to `ca`. Client authentication is requested but not
-/// required — the browser UI joins the same listener; the A2A routes
+/// required, the browser UI joins the same listener; the A2A routes
 /// enforce the client-certificate stamp themselves.
 ///
 /// `cert`/`key` are the server material in PEM; `ca` holds the trusted
@@ -411,8 +411,8 @@ pub async fn run_hub(args: HubRunArgs) -> Result<(), Box<dyn std::error::Error>>
 /// config cannot be built.
 /// Reads the live deny set.
 ///
-/// Poison here is an unrecoverable invariant violation — a writer
-/// panicked mid-update — and reading possibly torn set state could
+/// Poison here is an unrecoverable invariant violation, a writer
+/// panicked mid-update, and reading possibly torn set state could
 /// Fails CLOSED on a poisoned deny lock: a torn set must never let a
 /// revoked serial through, so poison means deny-all plus a loud log,
 /// never a panic. The next re-sync clears the poison (self-healing).
@@ -422,7 +422,7 @@ fn serial_denied(denied: &wrkspc_ui::RevocationSet, serial: &str) -> bool {
         Err(poisoned) => {
             tracing::error!(
                 %poisoned,
-                "deny lock poisoned — denying all certificate clients until the next re-sync",
+                "deny lock poisoned: denying all certificate clients until the next re-sync",
             );
             true
         }
@@ -505,7 +505,7 @@ async fn require_peer_stamp(
 /// Loads the serial deny-list file (one lowercase hex serial per line).
 ///
 /// The file must be a REGULAR file (a symlink, FIFO, or device is
-/// refused — a FIFO would block the open indefinitely), bounded in
+/// refused, a FIFO would block the open indefinitely), bounded in
 /// size, and every line must be hex: a malformed line is dropped with
 /// a warning, since a non-hex serial could never match a certificate
 /// serial and a silently accepted typo would leave a peer allowed.
@@ -519,7 +519,7 @@ async fn require_peer_stamp(
 /// # Errors
 ///
 /// Returns an error when the file exists but is not a readable,
-/// bounded, regular file — the deny-list fails CLOSED, never open.
+/// bounded, regular file, the deny-list fails CLOSED, never open.
 fn load_deny_list(path: Option<&Path>) -> Result<HashSet<String>, Box<dyn std::error::Error>> {
     let Some(path) = path else {
         return Ok(HashSet::new());
@@ -534,14 +534,14 @@ fn load_deny_list(path: Option<&Path>) -> Result<HashSet<String>, Box<dyn std::e
         .map_err(|error| format!("cannot stat revoke list {}: {error}", path.display()))?;
     if !metadata.is_file() {
         return Err(format!(
-            "revoke list {} is not a regular file — refusing to load it",
+            "revoke list {} is not a regular file: refusing to load it",
             path.display()
         )
         .into());
     }
     if metadata.len() > MAX_DENY_LIST_BYTES {
         return Err(format!(
-            "revoke list {} exceeds {} bytes — refusing to load it",
+            "revoke list {} exceeds {} bytes: refusing to load it",
             path.display(),
             MAX_DENY_LIST_BYTES
         )
@@ -560,7 +560,7 @@ fn load_deny_list(path: Option<&Path>) -> Result<HashSet<String>, Box<dyn std::e
         set.insert(line);
         if set.len() > MAX_DENY_LIST_LINES {
             return Err(format!(
-                "revoke list {} exceeds {MAX_DENY_LIST_LINES} entries — refusing to load it",
+                "revoke list {} exceeds {MAX_DENY_LIST_LINES} entries: refusing to load it",
                 path.display()
             )
             .into());
@@ -571,11 +571,11 @@ fn load_deny_list(path: Option<&Path>) -> Result<HashSet<String>, Box<dyn std::e
 }
 
 /// Cancel seam for the hub UI: cancellation is enforced where
-/// the hub holds authority — the hub-side execution intent (the
+/// the hub holds authority, the hub-side execution intent (the
 /// operator's record of the turn) and the delivery task the recipient's
 /// node polls. A canceled task is terminal, so an unclaimed delivery
 /// never mirrors or executes on the node; work the node has ALREADY
-/// claimed is beyond the poll-only channel (D-6 — the hub never calls
+/// claimed is beyond the poll-only channel (the hub never calls
 /// nodes) and falls to the node-side gates.
 #[derive(Clone, Debug)]
 struct HubCancel {
