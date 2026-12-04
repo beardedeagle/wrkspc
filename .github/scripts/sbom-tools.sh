@@ -1,9 +1,10 @@
 #!/bin/sh
 # Install the sha256-pinned syft and cargo-sbom release binaries into
-# the directory named by the single argument. Idempotent: existing
-# binaries are kept. This is the single source for SBOM tool versions,
-# pins, and URLs — both `just sbom` (local) and the image publish leg
-# (CI) consume it.
+# the directory named by the single argument. Idempotent: an existing
+# binary is kept only while its reported version matches the pin — a
+# stale copy is replaced, never trusted. This is the single source for
+# SBOM tool versions, pins, and URLs — both `just sbom` (local) and the
+# image publish leg (CI) consume it.
 #
 # syft pins come from the upstream per-release checksums file
 # (syft_<version>_checksums.txt). cargo-sbom ships no checksums file,
@@ -61,7 +62,11 @@ checksum_of() {
 temporary="$(mktemp -d)"
 trap 'rm -rf "$temporary"' 0
 
-if ! [ -x "$install_dir/syft" ]; then
+if [ -x "$install_dir/syft" ] \
+    && "$install_dir/syft" version 2>/dev/null | grep -qF "$syft_version"; then
+    :
+else
+    rm -f "$install_dir/syft"
     curl --fail --silent --show-error --location --retry 3 \
         "https://github.com/anchore/syft/releases/download/v${syft_version}/syft_${syft_version}_${syft_platform}.tar.gz" \
         -o "$temporary/syft.tar.gz"
@@ -72,7 +77,11 @@ if ! [ -x "$install_dir/syft" ]; then
     mv "$temporary/syft" "$install_dir/syft"
     chmod +x "$install_dir/syft"
 fi
-if ! [ -x "$install_dir/cargo-sbom" ]; then
+if [ -x "$install_dir/cargo-sbom" ] \
+    && "$install_dir/cargo-sbom" --version 2>/dev/null | grep -qF "$cargo_sbom_version"; then
+    :
+else
+    rm -f "$install_dir/cargo-sbom"
     [ -n "$csbom_platform" ] || {
         echo 'sbom-tools: cargo-sbom publishes no release binary for this macOS arch (use macOS arm64 or Linux x86_64)' >&2
         exit 1

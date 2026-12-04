@@ -102,29 +102,42 @@ osv: _osv-scanner
 
 # Exercise the OSV gate's scanner failures and exception policy without
 # network access. The suite's assertions run under jq, so the tool is
-# provisioned explicitly instead of depending on an ambient copy.
+# provisioned explicitly instead of depending on an ambient copy; the
+# pinned .tools copy is placed first on PATH so the suite never runs
+# against a different preinstalled version.
 test-osv: _jq
-    sh .github/scripts/audit-test.sh
+    PATH=".tools:$PATH" sh .github/scripts/audit-test.sh
 
 # A pinned jq for the OSV policy suite. Installed into .tools like the
-# other house tools so the gate never trusts a preinstalled version.
+# other house tools so the gate never trusts a preinstalled version:
+# the download is sha256-verified, and an existing .tools copy is kept
+# only while its checksum still matches the pin.
 _jq:
     #!/usr/bin/env bash
     set -euo pipefail
-    if command -v jq >/dev/null 2>&1; then
-        exit 0
-    fi
-    mkdir -p .tools
     os=$(uname -s | tr '[:upper:]' '[:lower:]')
     case "$os" in
-        darwin) archive="jq-1.7.1/jq-osx-arm64" ;;
-        linux) archive="jq-1.7.1/jq-linux64" ;;
+        darwin) archive="jq-1.7.1/jq-osx-arm64"
+                expected="0bbe619e663e0de2c550be2fe0d240d076799d6f8a652b70fa04aea8a8362e8a" ;;
+        linux) archive="jq-1.7.1/jq-linux64"
+               expected="5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5" ;;
         *)
             echo "test-osv: no pinned jq for $os — install jq and retry" >&2
             exit 1
             ;;
     esac
-    curl -fsSL "https://github.com/jqlang/jq/releases/download/${archive}" -o .tools/jq
+    if [ -x .tools/jq ] && [ "$(shasum -a 256 .tools/jq | cut -d ' ' -f 1)" = "$expected" ]; then
+        exit 0
+    fi
+    mkdir -p .tools
+    curl -fsSL "https://github.com/jqlang/jq/releases/download/${archive}" -o .tools/jq.download
+    actual="$(shasum -a 256 .tools/jq.download | cut -d ' ' -f 1)"
+    if [ "$actual" != "$expected" ]; then
+        echo "test-osv: checksum mismatch for the downloaded jq (expected $expected, got $actual)" >&2
+        rm -f .tools/jq.download
+        exit 1
+    fi
+    mv .tools/jq.download .tools/jq
     chmod +x .tools/jq
 
 # Container image (hub role, from source)
@@ -552,7 +565,7 @@ release-tarball target="native":
     cp "$bin" "$stage/wrkspc"
     cp LICENSE "$stage/LICENSE"
     tar -C "$stage" -czf "dist/wrkspc-${name}.tar.gz" wrkspc LICENSE
-    (cd dist && shasum -a 256 "wrkspc-${name}.tar.gz" >> "SHA256SUMS-${name}")
+    (cd dist && shasum -a 256 "wrkspc-${name}.tar.gz" > "SHA256SUMS-${name}")
     echo "dist/wrkspc-${name}.tar.gz"
 
 # Windows packaging (x86_64 and arm64 MSVC). The real script lives in
