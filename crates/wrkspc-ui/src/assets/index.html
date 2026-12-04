@@ -30,7 +30,7 @@
   body { margin: 0; display: flex; overflow: hidden; }
 
   /* Quiet scrollbars: the browser's native thumb reads near-white against
-     the dark panels and brightens further on hover — pin it to the border
+     the dark panels and brightens further on hover, pin it to the border
      tone in every state. */
   * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
   *::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -359,7 +359,7 @@
   .md hr { border: none; border-top: 1px solid var(--border); margin: 0.6em 0; }
 
   /* Transcript rows span the full column, flush with the composer: the entry's
-     real time lives inside the entry itself — in the message meta line for
+     real time lives inside the entry itself, in the message meta line for
      chat blocks, at the head of authored event lines. */
   .event .ts { font-size: 0.68rem; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: 0.4rem; }
   .event.turn .ts { display: block; margin-right: 0; }
@@ -418,8 +418,8 @@
 
   #events-feed .feed-line .feed-ts { color: var(--faint);
     font-variant-numeric: tabular-nums; white-space: nowrap; }
-  /* Each feed line opens with a header row — absolute time left, relative
-     age pinned right — and the event's content sits beneath it, so the left
+  /* Each feed line opens with a header row, absolute time left, relative
+     age pinned right, and the event's content sits beneath it, so the left
      clock column scans cleanly. */
   #events-feed .feed-line .feed-head { display: flex; align-items: baseline; gap: 0.45rem; }
   #events-feed .feed-line .feed-age { margin-left: auto; color: var(--faint);
@@ -477,7 +477,7 @@
 <div id="boot" class="connecting">
   <div id="login-card">
     <h1>wrkspc</h1>
-    <p class="explain">operator console. run <code>wrkspc ui-token</code> in a terminal and paste the copied token — the clipboard clears itself after 30 seconds.</p>
+    <p class="explain">operator console. run <code>wrkspc ui-token</code> in a terminal and paste the copied token, the clipboard clears itself after 30 seconds.</p>
     <input id="login-token" type="password" autocomplete="off" spellcheck="false" placeholder="bearer token">
     <button id="login-submit" class="primary">connect</button>
     <div id="login-error"></div>
@@ -487,7 +487,7 @@
 <div id="modal-backdrop" hidden>
   <div id="modal">
     <h2>new room</h2>
-    <p class="explain">pick participants (operator is you — included by default). add ids not in the roster with the box below.</p>
+    <p class="explain">pick participants (operator is you, included by default). add ids not in the roster with the box below.</p>
     <div id="modal-pick"></div>
     <input id="modal-extra" type="text" placeholder="extra peer ids (comma-separated, optional)">
     <input id="modal-cap" type="number" min="1" max="16384" placeholder="recipient cap (1-16384, default 128)">
@@ -512,7 +512,7 @@
       <h2>conversations</h2>
       <button id="new-convo-open" class="primary rail-action">New Room</button>
     </div>
-    <p class="explain">the rooms you're in — pick one to open its transcript.</p>
+    <p class="explain">the rooms you're in, pick one to open its transcript.</p>
     <div id="convo-list" class="split-scroll"></div>
   </section>
 </aside>
@@ -527,8 +527,8 @@
         <div id="gates-menu" class="gates-menu" hidden>
         <div class="gates-head">
           <span class="gates-hint">all members</span>
-          <button class="peer-btn" data-bulk="pause" title="pause every member — no new deliveries">⏸</button>
-          <button class="peer-btn" data-bulk="block" title="block every member — no delivery at all">⛔</button>
+          <button class="peer-btn" data-bulk="pause" title="pause every member, no new deliveries">⏸</button>
+          <button class="peer-btn" data-bulk="block" title="block every member, no delivery at all">⛔</button>
           <button class="peer-btn" data-bulk="clear" title="clear every gate in this room">⌫</button>
         </div>
           <div class="gates-list" id="gates-list"></div>
@@ -562,7 +562,7 @@
   </section>
   <section class="split-slot">
     <h2>system events</h2>
-    <p class="explain">what the hub did — delivery, dispatch, attempt, membership, and gate events in feed order. a delivery's claim and ack collapse into one line.</p>
+    <p class="explain">what the hub did, delivery, dispatch, attempt, membership, and gate events in feed order. a delivery's claim and ack collapse into one line.</p>
     <div id="events-feed" class="split-scroll"></div>
   </section>
 </aside>
@@ -570,7 +570,7 @@
 "use strict";
 // The operator credential is a server-managed HttpOnly cookie: the
 // page never stores or reads it. The generation counter tracks LOGIN
-// ATTEMPTS instead — every request captures the generation at send
+// ATTEMPTS instead, every request captures the generation at send
 // time, and only a 401 that still belongs to the current generation
 // may reset the UI to the login card. An older request's late 401
 // must never wipe a newer valid login.
@@ -597,7 +597,7 @@ let refresh = null;
 const REFRESH_STALE_MS = 15000;
 let seenHashes = {};
 // The peer_id whose inline rename editor is open. While set, loadPeers()
-// skips its re-render so the 1 s poll (whose payload changes every tick —
+// skips its re-render so the 1 s poll (whose payload changes every tick,
 // presence `updated_at`) cannot rebuild the rows and destroy the input.
 let editingPeer = null;
 // Cohort filters and the moderation audit feed (see loadModeration).
@@ -730,7 +730,7 @@ function renderIfChanged(key, h, fn) {
 //
 // # Arguments
 //
-// * `key` — the render region to invalidate.
+// * `key`, the render region to invalidate.
 function invalidate(key) {
   delete seenHashes[key];
 }
@@ -788,11 +788,11 @@ function closeDeliveryMenus() {
 // What a delivery state means, spelled out for the hover title so the row can
 // stay a name, a dot, and its controls.
 const DELIVERY_STATE_TEXT = {
-  stored: "stored — committed, not yet claimed",
-  eligible: "eligible — cleared for delivery",
-  held: "held — gated pending operator review",
+  stored: "stored, committed, not yet claimed",
+  eligible: "eligible, cleared for delivery",
+  held: "held, gated pending operator review",
   blocked: "blocked by an operator",
-  delivered: "delivered — recorded by the recipient's node",
+  delivered: "delivered, recorded by the recipient's node",
   expired: "expired under the retention policy",
 };
 
@@ -809,12 +809,12 @@ function span(updatedAt) {
 
 // How long an entry has existed, with every unit that matters: days and hours,
 // or hours and minutes, or minutes. It is measured from enrolment, so it only
-// ever grows — the earlier version measured presence, which reset every five
+// ever grows, the earlier version measured presence, which reset every five
 // seconds and read as a clock running backwards.
 function elapsed(iso) {
-  if (!iso) return "—";
+  if (!iso) return "";
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return "";
   const total = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
   const days = Math.floor(total / 86400);
   const hours = Math.floor((total % 86400) / 3600);
@@ -841,9 +841,9 @@ function startCounterTicker() {
 // recomputed on every render bounced between 0s and the poll interval, which
 // reads as a clock running backwards. A timestamp only ever moves forward.
 function clock(iso) {
-  if (!iso) return "—";
+  if (!iso) return "";
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return "";
   const pad = (n) => String(n).padStart(2, "0");
   const hms = pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
   if (d.toDateString() === new Date().toDateString()) return hms;
@@ -851,7 +851,7 @@ function clock(iso) {
 }
 
 function age(updatedAt) {
-  if (!updatedAt) return "—";
+  if (!updatedAt) return "";
   const seconds = Math.max(0, Math.round((Date.now() - Date.parse(updatedAt)) / 1000));
   if (seconds < 60) return seconds + "s ago";
   if (seconds < 3600) return Math.round(seconds / 60) + "m ago";
@@ -966,7 +966,7 @@ async function loadConversations() {
 //
 // # Arguments
 //
-// * `meta` — the conversation view from `/api/conversations`.
+// * `meta`, the conversation view from `/api/conversations`.
 function renderRoomHeader(meta) {
   el("room-name").textContent = meta.name || "unnamed room";
   el("room-id").textContent = meta.id.slice(0, 8);
@@ -981,8 +981,8 @@ function renderRoomHeader(meta) {
 //
 // # Arguments
 //
-// * `control` — the element to arm and fire.
-// * `conversation` — the room it deletes.
+// * `control`, the element to arm and fire.
+// * `conversation`, the room it deletes.
 function wireRoomDelete(control, conversation) {
   let armed = false;
   let armTimer = null;
@@ -1033,8 +1033,8 @@ function wireRoomDelete(control, conversation) {
 //
 // # Arguments
 //
-// * `block` — the room's block in the left column.
-// * `conversation` — the room being renamed.
+// * `block`, the room's block in the left column.
+// * `conversation`, the room being renamed.
 function startRoomRename(block, conversation) {
   if (editingConversation) return;
   const top = block.querySelector(".convo-top");
@@ -1073,7 +1073,7 @@ function startRoomRename(block, conversation) {
   remove.title = "delete this room (click again to confirm)";
   wireRoomDelete(remove, conversation);
   // Pressing either control blurs the field first, and the blur handler commits.
-  // Mark the edit settled on pointerdown — which reaches us before the blur — so
+  // Mark the edit settled on pointerdown (which reaches us before the blur) so
   // cancel cancels and delete deletes instead of each quietly saving the name.
   for (const control of [cancel, remove]) {
     control.onpointerdown = (event) => {
@@ -1213,7 +1213,7 @@ async function loadPeers() {
               // restores the server's name) and tell the operator the
               // edit did not land instead of staying silent.
               invalidate("peers");
-              window.alert("the rename failed — the name was not changed");
+              window.alert("the rename failed, the name was not changed");
               await refreshCohort();
               return;
             }
@@ -1266,7 +1266,7 @@ async function loadPeers() {
       const counter = document.createElement("span");
       counter.className = "peer-counter";
       // One number: how long since this peer last reported. Pairing it with
-      // the cohort-action age produced lines like "20h · 16h" and "20h · 2s" —
+      // the cohort-action age produced lines like "20h · 16h" and "20h · 2s",
       // two different clocks on one line read as a broken single duration. The
       // action stays in the tooltip, where it cannot be misread.
       // The operator is this console, not a reporting peer: a last-seen timer
@@ -1274,7 +1274,7 @@ async function loadPeers() {
       const isHuman = (p.class || "") === "human";
       // How long this entry has been in the cohort, which is what the row is
       // for. Presence and the last action stay in the tooltip.
-      counter.textContent = isHuman ? "—" : elapsed(p.enrolled_at);
+      counter.textContent = isHuman ? "" : elapsed(p.enrolled_at);
       if (!isHuman && p.enrolled_at) counter.dataset.enrolled = p.enrolled_at;
       counter.title = isHuman
         ? "you, at this console"
@@ -1314,12 +1314,12 @@ async function setPeerStatus(id, status, confirmText) {
     // region so the rebuild restores the server's state, and tell the
     // operator the click did not land instead of staying silent.
     invalidate("peers");
-    window.alert("the " + status + " change failed — the peer's status was not changed");
+    window.alert("the " + status + " change failed, the peer's status was not changed");
   }
   await refreshCohort();
 }
 
-// The cohort moderation audit feed (newest first) — drives each peer
+// The cohort moderation audit feed (newest first), drives each peer
 // row's last-action stamp.
 async function loadModeration() {
   try { moderationCache = await api("/api/moderation?limit=200"); } catch { return; }
@@ -1341,7 +1341,7 @@ function peerLabel(id) {
 // A legible-on-dark palette for agent names in the centre column. An agent
 // keeps its colour across refreshes within a room: assignment is a stable
 // hash of the peer id with collision resolution over the room's agent set
-// in sorted order — no randomness, no per-load reshuffling. The operator
+// in sorted order, no randomness, no per-load reshuffling. The operator
 // keeps its own violet, so palette entries close to it are excluded. If a
 // room somehow has more agents than palette entries, the overflow falls
 // back to a golden-angle hue rotation (still deterministic, never repeats).
@@ -1454,7 +1454,7 @@ function setComposeMode(mode) {
   el("compose-mode-guidance").classList.toggle("active", mode === "guidance");
   el("compose-text").placeholder = mode === "message"
     ? "post a message to the conversation"
-    : "operator guidance — rides the next prompt in this conversation";
+    : "operator guidance, rides the next prompt in this conversation";
   el("compose-send").textContent = mode === "message" ? "send" : "send guidance";
 }
 
@@ -1492,7 +1492,7 @@ function composeTargets(text) {
 function refreshComposeHint() {
   const { targets, unknown } = composeTargets(el("compose-text").value);
   if (unknown.length) {
-    el("compose-hint").textContent = "unknown @" + unknown.join(", @") + " — fix or remove to send";
+    el("compose-hint").textContent = "unknown @" + unknown.join(", @") + ", fix or remove to send";
     return;
   }
   if (targets.length) {
@@ -1500,7 +1500,7 @@ function refreshComposeHint() {
       const peer = rosterEntries.find((p) => p.peer_id === id);
       return "@" + ((peer && peer.alias) || id);
     });
-    el("compose-hint").textContent = "directed to " + names.join(", ") + " — others read only, no turn";
+    el("compose-hint").textContent = "directed to " + names.join(", ") + ", others read only, no turn";
     return;
   }
   el("compose-hint").textContent = "";
@@ -1508,7 +1508,7 @@ function refreshComposeHint() {
 
 // Sending is single-flight: a second click while a send is in
 // flight is ignored, and the composer is cleared only for the exact
-// draft the send owned — a newer draft typed mid-flight survives.
+// draft the send owned, a newer draft typed mid-flight survives.
 let sendInFlight = false;
 let sendDraft = null;
 async function sendComposed() {
@@ -1562,14 +1562,14 @@ const MD_ITEM = /^\s*(?:[-*+]|(\d{1,9})[.)])\s+/;
 const MD_INLINE = /`([^`\n]+)`|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|(?<!\w)_([^_\n]+)_(?!\w)/g;
 const MD_LINK_PROTOCOLS = ["http:", "https:", "mailto:"];
 
-// Renders message and turn text as markdown — fenced code, headings,
+// Renders message and turn text as markdown, fenced code, headings,
 // quotes, lists, rules and paragraphs; inline code, links, bare URLs, bold
-// and italic — building DOM with createElement/textContent, never
+// and italic, building DOM with createElement/textContent, never
 // innerHTML, so the text can't inject markup. An unclosed fence (a turn
 // still streaming) runs to the end of the text.
 //
 // Quote nesting is BOUNDED: a hostile `>` run thousands deep
-// must not grow the recursion stack without limit — levels beyond the
+// must not grow the recursion stack without limit, levels beyond the
 // bound render as inert text instead.
 const MAX_QUOTE_DEPTH = 50;
 function unnestQuote(line) {
@@ -1708,7 +1708,7 @@ const tracked = new WeakSet();
 //
 // # Arguments
 //
-// * `scroller` — the element that scrolls.
+// * `scroller`, the element that scrolls.
 function trackScroll(scroller) {
   if (tracked.has(scroller)) return;
   tracked.add(scroller);
@@ -1727,7 +1727,7 @@ function trackScroll(scroller) {
 //
 // # Arguments
 //
-// * `scroller` — the element that scrolls.
+// * `scroller`, the element that scrolls.
 //
 // # Returns
 //
@@ -1744,8 +1744,8 @@ function rememberScroll(scroller) {
 //
 // # Arguments
 //
-// * `scroller` — the element that scrolls.
-// * `before` — what [[rememberScroll]] returned for it.
+// * `scroller`, the element that scrolls.
+// * `before`, what [[rememberScroll]] returned for it.
 function restoreScroll(scroller, before) {
   trackScroll(scroller);
   if (following.get(scroller)) {
@@ -1830,7 +1830,7 @@ const AUTHORED_EVENTS = new Set(["work.report"]);
 //
 // # Arguments
 //
-// * `iso` — the event's commit time (RFC 3339).
+// * `iso`, the event's commit time (RFC 3339).
 //
 // # Returns
 //
@@ -1853,8 +1853,8 @@ function feedStamp(iso) {
 //
 // # Arguments
 //
-// * `iso` — the event's commit time (RFC 3339).
-// * `copyText` — what the line's copy control puts on the clipboard.
+// * `iso`, the event's commit time (RFC 3339).
+// * `copyText`, what the line's copy control puts on the clipboard.
 //
 // # Returns
 //
@@ -1885,7 +1885,7 @@ function copyButton(getText) {
       button.classList.add("copied");
       button.textContent = "✓";
       setTimeout(() => { button.classList.remove("copied"); button.textContent = "⧉"; }, 1200);
-    } catch { /* clipboard refused — leave the button alone */ }
+    } catch { /* clipboard refused, leave the button alone */ }
   });
   return button;
 }
@@ -1893,7 +1893,7 @@ function copyButton(getText) {
 function eventSummary(e) {
   const p = e.payload || {};
   const kind = e.kind || "event";
-  // Known payload fields only — never dump raw JSON into the transcript.
+  // Known payload fields only, never dump raw JSON into the transcript.
   const text = (p.text || p.content || p.summary || p.reason || p.sender_id || "");
   if (kind === "turn.chunk" && text) return { text: text, cls: "" };
   if (kind === "message.accepted") return { text: "accepted · sender " + (p.sender_id || "?") + (p.execution_requested ? " · execution requested" : ""), cls: "" };
@@ -1932,7 +1932,7 @@ async function fetchEventsAfter(id, after, generation) {
 //
 // # Arguments
 //
-// * `events` — the conversation's events that are not authored content, in
+// * `events`, the conversation's events that are not authored content, in
 //   `seq` order.
 function renderEventFeed(events) {
   renderIfChanged("eventfeed", hash(JSON.stringify(events)), () => {
@@ -1996,7 +1996,7 @@ async function renderAll() {
   let messages, events, fences, members;
   try {
     // The transcript's initial load is BOUNDED: the latest
-    // window only — the whole history is fetched on demand, never at
+    // window only, the whole history is fetched on demand, never at
     // startup or on a room switch.
     const bounded = !FULL_HISTORY_ROOMS.has(selected);
     [messages, events, fences, members] = await Promise.all([
@@ -2015,12 +2015,12 @@ async function renderAll() {
   // A fetch begun for an earlier view (another conversation, or before a
   // re-select) must not render into the current one.
   if (generation !== viewGeneration) return;
-  // Same-view overlap: a NEWER refresh owns the view — a stale response
+  // Same-view overlap: a NEWER refresh owns the view, a stale response
   // finishing last must not roll back its newer state.
   if (refresh !== current) return;
   // This refresh is the latest owner: it renders now, so the token no
   // longer needs to block anyone. (Clearing it in a `finally` above the
-  // ownership check made `refresh !== current` always true — a successful
+  // ownership check made `refresh !== current` always true, a successful
   // fetch could never render.)
   refresh = null;
   // The events endpoint is an incremental feed (seq-ordered, append-only):
@@ -2055,8 +2055,8 @@ async function renderAll() {
     const before = rememberScroll(scroll);
     const transcript = el("transcript");
     clear(transcript);
-    // One chronological timeline of authored content — messages, streamed turn
-    // output, and work reports — so a report lands beside the message it
+    // One chronological timeline of authored content, messages, streamed turn
+    // output, and work reports, so a report lands beside the message it
     // answers. Hub narration goes to the right-hand feed rather than splitting
     // this column into "everything said" followed by "everything that happened".
     // Each agent's name carries a stable per-room colour.
@@ -2110,7 +2110,7 @@ async function renderAll() {
           state.title = DELIVERY_STATE_TEXT[d.state] || d.state;
           const open = document.createElement("button");
           open.className = "delivery-btn";
-          open.title = (d.state ? d.state + " — " : "") + "delivery to " + d.peer_id + "; click for actions";
+          open.title = (d.state ? d.state + ", " : "") + "delivery to " + d.peer_id + "; click for actions";
           open.append(name, state);
           const menu = document.createElement("span");
           menu.className = "delivery-menu";
@@ -2217,19 +2217,19 @@ async function renderAll() {
     rows.sort((a, b) => (a.at - b.at) || (a.ord - b.ord));
     for (const row of rows) appendRow(transcript, row.node, row.when);
     // The bounded window's disclosure control: when older
-    // messages exist, the operator loads them explicitly — memory
+    // messages exist, the operator loads them explicitly, memory
     // stays bounded for the common case.
     if (!FULL_HISTORY_ROOMS.has(selected) && messages.length >= INITIAL_WINDOW) {
       const more = document.createElement("button");
       more.className = "load-earlier";
-      more.textContent = "older messages may exist — load the full history";
+      more.textContent = "older messages may exist, load the full history";
       more.onclick = loadFullHistory;
       transcript.insertBefore(more, transcript.firstChild);
     }
     if (!rows.length) {
       const note = document.createElement("div");
       note.className = "empty-note";
-      note.textContent = "no messages yet — post one below";
+      note.textContent = "no messages yet, post one below";
       transcript.appendChild(note);
     }
     for (const [attemptId, turn] of turns) {
@@ -2253,8 +2253,8 @@ async function renderAll() {
   renderEventFeed(feed);
 
   // The gates menu: one row per gateable member, with pause/block toggles and
-  // kick. The operator is not gateable — it is in every room by construction and
-  // has no deliveries to gate — so it is neither listed nor offered a control.
+  // kick. The operator is not gateable, it is in every room by construction and
+  // has no deliveries to gate, so it is neither listed nor offered a control.
   const gateable = members.filter((peer) => peer !== "operator");
   roomMembers = gateable;
   roomFences = fences;
@@ -2328,9 +2328,9 @@ async function renderAll() {
 //
 // # Arguments
 //
-// * `peerId` — the member.
-// * `kind` — `pause` or `block`.
-// * `existing` — the fence already set for this member and kind, if any.
+// * `peerId`, the member.
+// * `kind`, `pause` or `block`.
+// * `existing`, the fence already set for this member and kind, if any.
 async function toggleFence(peerId, kind, existing) {
   if (existing) {
     await act("/api/fences/" + existing.id, "DELETE");
@@ -2348,7 +2348,7 @@ async function toggleFence(peerId, kind, existing) {
 //
 // # Arguments
 //
-// * `action` — `pause`, `block`, or `clear` for every gate in the room.
+// * `action`, `pause`, `block`, or `clear` for every gate in the room.
 async function applyBulkGate(action) {
   // Capture the target room and its membership ONCE: a room
   // switch mid-action must not redirect later requests to the newly
@@ -2381,7 +2381,7 @@ async function applyBulkGate(action) {
   }
   if (failures > 0) {
     alert(failures + " gate " + (action === "clear" ? "clear" : "set")
-      + " request(s) failed — the rest were applied");
+      + " request(s) failed, the rest were applied");
   }
   if (selected === room) await renderAll();
 }
@@ -2391,7 +2391,7 @@ async function applyBulkGate(action) {
 //
 // # Arguments
 //
-// * `peerId` — the member to remove.
+// * `peerId`, the member to remove.
 async function kickMember(peerId) {
   // Capture the target room once: a switch mid-request must not kick
   // from the newly selected room.
@@ -2401,7 +2401,7 @@ async function kickMember(peerId) {
       method: "DELETE",
     });
   } catch (e) {
-    // A failed moderation action is PRESENTED as a failure —
+    // A failed moderation action is PRESENTED as a failure,
     // never suppressed on the theory that a later poll surfaces it.
     alert("kick failed: " + e.message);
   }
@@ -2413,7 +2413,7 @@ async function kickMember(peerId) {
 //
 // # Arguments
 //
-// * `open` — force a state; omitted toggles.
+// * `open`, force a state; omitted toggles.
 function toggleGatesMenu(open) {
   const menu = el("gates-menu");
   const next = open ?? menu.hidden;
@@ -2450,12 +2450,12 @@ async function renderUnknown() {
       banner.hidden = true;
       const note = document.createElement("div");
       note.className = "empty";
-      note.textContent = "none — nothing is silently stuck";
+      note.textContent = "none, nothing is silently stuck";
       list.appendChild(note);
       return;
     }
     banner.hidden = false;
-    banner.textContent = attempts.length + " attempt(s) with undeterminable outcomes — operator decision required";
+    banner.textContent = attempts.length + " attempt(s) with undeterminable outcomes, operator decision required";
     for (const a of attempts) {
       const box = document.createElement("div");
       box.className = "attempt";
@@ -2506,7 +2506,7 @@ setInterval(async () => {
     const refreshing = refresh !== null && Date.now() - refresh.startedAt < REFRESH_STALE_MS;
     if (selected && !refreshing) await renderAll();
     await renderUnknown();
-  } catch (e) { /* transient — the next tick retries */ }
+  } catch (e) { /* transient, the next tick retries */ }
 }, 1000);
 
 async function bestConversation(conversations) {
@@ -2552,7 +2552,7 @@ async function boot() {
     } else {
       // A non-auth startup failure: say what actually failed, and let
       // a reload or a manual login recover.
-      el("login-error").textContent = "could not start — " + error.message + " · reload to retry, or log in again";
+      el("login-error").textContent = "could not start, " + error.message + " · reload to retry, or log in again";
     }
   }
 }
@@ -2592,7 +2592,7 @@ async function connectWith(value) {
     });
     if (res.status === 401) {
       el("boot").classList.remove("connecting");
-      el("login-error").textContent = "rejected — check the token";
+      el("login-error").textContent = "rejected, check the token";
       // The verification rejected this exact credential: it cannot be
       // retried as-is, so the input is cleared.
       el("login-token").value = "";
@@ -2602,17 +2602,17 @@ async function connectWith(value) {
     if (!res.ok) {
       el("boot").classList.remove("connecting");
       el("login-error").textContent =
-        "could not verify the credential — " + res.status + " · try again";
+        "could not verify the credential, " + res.status + " · try again";
       connecting = false;
       return;
     }
   } catch (error) {
     // A transport failure: the credential was neither accepted nor
-    // rejected — say so, and leave the candidate in the input for the
+    // rejected, say so, and leave the candidate in the input for the
     // retry.
     el("boot").classList.remove("connecting");
     el("login-error").textContent =
-      "could not verify the credential — " + error.message + " · try again";
+      "could not verify the credential, " + error.message + " · try again";
     connecting = false;
     return;
   }
@@ -2626,7 +2626,7 @@ async function connectWith(value) {
     el("login-token").value = "";
   } catch (error) {
     if (error.auth) {
-      el("login-error").textContent = "rejected — check the token";
+      el("login-error").textContent = "rejected, check the token";
       // The running session rejected this credential: clear it rather
       // than retain a dead token in the input.
       el("login-token").value = "";
@@ -2634,14 +2634,14 @@ async function connectWith(value) {
       el("boot").classList.remove("connecting");
       el("boot").hidden = false;
       el("login-error").textContent =
-        "connected, but the app could not start — " + error.message + " · connect again to retry";
+        "connected, but the app could not start, " + error.message + " · connect again to retry";
     }
   }
   connecting = false;
 }
 
 // ---- resizable side rails ----
-// Both side columns START at the same width — the left column's — and each
+// Both side columns START at the same width (the left column's) and each
 // stays independently adjustable within bounds; each column's choice
 // persists across refreshes.
 
@@ -2671,8 +2671,8 @@ function railWidthCss(key) {
 function applyRailWidths() {
   // Widths saved by earlier column builds (independent, shared, or the v2
   // pair) are superseded: the two rails always START MATCHED. A v2-era
-  // left-rail width carries over to BOTH sides — that keeps the left
-  // column at the width the operator last chose for it — and everything
+  // left-rail width carries over to BOTH sides, that keeps the left
+  // column at the width the operator last chose for it, and everything
   // else starts at the shared default, the left column's width.
   localStorage.removeItem("wrkspc-ui.rail-width");
   localStorage.removeItem("wrkspc-ui.left-rail");
@@ -2688,7 +2688,7 @@ function applyRailWidths() {
   el("unknown").style.width = railWidthCss(RIGHT_RAIL_KEY);
 }
 
-// Wires one divider; dragging it resizes ONLY its own column — the left
+// Wires one divider; dragging it resizes ONLY its own column, the left
 // handle widens by dragging right, the right handle by dragging left. The
 // centre panel absorbs the difference.
 function wireRailHandle(handle, aside, key) {
@@ -2781,8 +2781,8 @@ el("login-submit").onclick = () => connectWith(el("login-token").value);
 el("login-token").addEventListener("keydown", (ev) => {
   if (ev.key === "Enter") connectWith(el("login-token").value);
 });
-// Boot LAST: every declaration it reads — appWired,
-// connecting, the wiring above — is initialized by this point.
+// Boot LAST: every declaration it reads, appWired,
+// connecting, the wiring above, is initialized by this point.
 boot();
 </script>
 </body>

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# wrkspc hub — registry-publish image (GHCR).
+# wrkspc hub, registry-publish image (GHCR).
 #
 # Unlike the root Dockerfile, which compiles the workspace inside the
 # image and is the reproducibility definition, this file wraps a
@@ -19,7 +19,7 @@
 # Runtime posture mirrors the root Dockerfile exactly: distroless
 # cc-debian12 (digest-pinned), non-root uid 65532, no shell, no
 # package manager, no utilities. Nothing here is image-specific
-# behavior — only the build stage differs.
+# behavior, only the build stage differs.
 
 # ---- runtime stage: distroless, non-root, no shell ----
 FROM gcr.io/distroless/cc-debian12@sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa

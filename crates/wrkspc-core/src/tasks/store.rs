@@ -13,11 +13,11 @@ use sqlx::Row;
 impl Store {
     /// Creates a task row. The initial version is 1.
     ///
-    /// * `task_id` — unique task identifier.
-    /// * `context_id` — logical grouping identifier.
-    /// * `state` — the caller's state literal (opaque to core).
-    /// * `terminal` — whether `state` is a terminal state.
-    /// * `task_json` — the caller's serialized task blob (opaque to core).
+    /// * `task_id`: unique task identifier.
+    /// * `context_id`: logical grouping identifier.
+    /// * `state`: the caller's state literal (opaque to core).
+    /// * `terminal`: whether `state` is a terminal state.
+    /// * `task_json`: the caller's serialized task blob (opaque to core).
     ///
     /// # Errors
     ///
@@ -66,10 +66,10 @@ impl Store {
     /// keeps the version (idempotent re-emission); a different state over a
     /// terminal row is rejected.
     ///
-    /// * `task_id` — the task to update.
-    /// * `state` — the new state literal.
-    /// * `terminal` — whether the new state is terminal.
-    /// * `task_json` — the new blob.
+    /// * `task_id`: the task to update.
+    /// * `state`: the new state literal.
+    /// * `terminal`: whether the new state is terminal.
+    /// * `task_json`: the new blob.
     ///
     /// # Returns
     ///
@@ -144,11 +144,11 @@ impl Store {
     /// The sender host of the message whose origin a task id is:
     /// a delivery envelope whose `origin_message_id` matches `task_id`
     /// carries the sender's host id, and the sender's accepted task is
-    /// exactly that origin. `None` when no delivery task links the id —
+    /// exactly that origin. `None` when no delivery task links the id,
     /// a hub-local acceptance has no node-side origin, and the events
     /// feed is its channel.
     ///
-    /// * `task_id` — the accepted task id (the sender's wire message
+    /// * `task_id`: the accepted task id (the sender's wire message
     ///   id).
     ///
     /// # Returns
@@ -173,7 +173,7 @@ impl Store {
 
     /// Fetches a task row.
     ///
-    /// * `task_id` — the task to fetch.
+    /// * `task_id`: the task to fetch.
     ///
     /// # Errors
     ///
@@ -188,11 +188,11 @@ impl Store {
 
     /// Lists task rows, newest first, with keyset pagination.
     ///
-    /// * `context_id` — optional context filter.
-    /// * `state` — optional state-literal filter.
-    /// * `status_after` — optional RFC 3339 lower bound on `updated_at`.
-    /// * `page` — optional `(updated_at, task_id)` keyset bound (exclusive).
-    /// * `limit` — maximum rows returned (no extra-row probing; the caller
+    /// * `context_id`: optional context filter.
+    /// * `state`: optional state-literal filter.
+    /// * `status_after`: optional RFC 3339 lower bound on `updated_at`.
+    /// * `page`: optional `(updated_at, task_id)` keyset bound (exclusive).
+    /// * `limit`: maximum rows returned (no extra-row probing; the caller
     ///   requests limit+1 to detect another page).
     ///
     /// # Returns
@@ -213,12 +213,12 @@ impl Store {
         // A negative limit is clamped to an empty page: SQLite reads
         // `LIMIT -1` as unbounded and this function then refreshes
         // guidance per returned row, so one bad caller value would
-        // become a full-table scan plus writes. No upper clamp — the
+        // become a full-table scan plus writes. No upper clamp, the
         // page size is the A2A caller's contract.
         let limit = limit.max(0);
         // Logical filters (context/state/status window) scope BOTH the
         // count and the page; the keyset cursor scopes ONLY the page
-        // (P11 — counting under the cursor made `total_size` shrink to
+        // (P11, counting under the cursor made `total_size` shrink to
         // the remaining suffix on every page).
         let mut filters: Vec<&str> = Vec::new();
         let mut binds: Vec<String> = Vec::new();
@@ -292,7 +292,7 @@ impl Store {
     /// `task_create_delivery` snapshots pending guidance only at
     /// creation time; operator guidance added while a delivery waits
     /// unclaimed (node offline, fence active) would otherwise never
-    /// ride it — the deterministic INSERT OR IGNORE keeps the stale
+    /// ride it, the deterministic INSERT OR IGNORE keeps the stale
     /// blob. This lazy refresh runs at the read boundary (the queue
     /// poll) and only for UNCLAIMED rows: once the claim is taken the
     /// envelope is frozen at the handoff, and terminal rows are
@@ -303,7 +303,7 @@ impl Store {
     /// as `IN`-batched queries, so the poll's query count is O(1) in
     /// the page size, not O(rows).
     ///
-    /// * `tasks` — the polled rows; refreshed in place on change.
+    /// * `tasks`: the polled rows; refreshed in place on change.
     ///
     /// # Errors
     ///
@@ -321,7 +321,7 @@ impl Store {
             if row.terminal {
                 continue;
             }
-            // The typed envelope — a malformed or foreign blob is
+            // The typed envelope, a malformed or foreign blob is
             // simply not a claimable delivery.
             let Some(envelope) = DeliveryEnvelope::from_task_json(&row.task_json) else {
                 continue;
@@ -467,18 +467,18 @@ impl Store {
     }
 
     /// Creates a delivery task: a hub-owned A2A task row that a remote
-    /// node polls for work addressed to its host (D-6 A2 contract — the
+    /// node polls for work addressed to its host (D-6 A2 contract, the
     /// node dials the hub; the hub never calls the node). The row's
     /// `context_id` is the recipient host's queue, `state` is the A2A
     /// `submitted` literal, and `task_json` carries the delivery payload
     /// the node needs to record and dispatch locally.
     ///
-    /// The task id is DETERMINISTIC in (message, recipient) — see
-    /// [`delivery_task_id`](crate::tasks::delivery_task_id) — so
+    /// The task id is DETERMINISTIC in (message, recipient), see
+    /// [`delivery_task_id`](crate::tasks::delivery_task_id), so
     /// re-queueing is idempotent and a partially completed fan-out is
     /// repairable without duplicates.
     ///
-    /// * `request` — the delivery to queue.
+    /// * `request`: the delivery to queue.
     ///
     /// # Returns
     ///
@@ -510,7 +510,7 @@ impl Store {
             .collect();
         // The stored blob is a canonical A2A Task serialization (the
         // surface serves `task_json` as the wire Task), with the
-        // wrkspc delivery envelope riding in `metadata.delivery` — the
+        // wrkspc delivery envelope riding in `metadata.delivery`, the
         // ONE typed schema every reader decodes.
         let payload = DeliveryEnvelope {
             kind: "delivery".to_string(),
@@ -559,14 +559,14 @@ impl Store {
 
     /// Claims a delivery task exclusively for a node instance
     /// (double-attach enforcement: a delivery may be mirrored and
-    /// dispatched by exactly one node — the claim is taken at poll
+    /// dispatched by exactly one node, the claim is taken at poll
     /// time, BEFORE any mirroring). Idempotent for the claiming
     /// instance; a second instance presenting the same cert gets the
     /// foreign-claim outcome. Terminal tasks cannot be claimed.
     ///
-    /// * `task_id` — the delivery task to claim.
-    /// * `host_id` — the claiming host (its certificate SAN).
-    /// * `instance_id` — the node's stable local identity (distinguishes
+    /// * `task_id`: the delivery task to claim.
+    /// * `host_id`: the claiming host (its certificate SAN).
+    /// * `instance_id`: the node's stable local identity (distinguishes
     ///   two processes sharing one copied cert).
     ///
     /// # Returns
@@ -587,7 +587,7 @@ impl Store {
         instance_id: &str,
     ) -> Result<DeliveryClaimOutcome> {
         let now = Utc::now().to_rfc3339();
-        // IMMEDIATE: the claim is the moderation linearization point —
+        // IMMEDIATE: the claim is the moderation linearization point,
         // the gate checks and the claim insert must be serialized
         // against concurrent cancel/accept writes so a cancel that
         // commits mid-claim cannot slip past the checks below.
@@ -629,8 +629,8 @@ impl Store {
             });
         }
         // The moderation boundary: the claim is the linearization point
-        // for hub gates. Every claim — including a same-instance
-        // re-claim after a restart — re-evaluates the recipient's
+        // for hub gates. Every claim, including a same-instance
+        // re-claim after a restart, re-evaluates the recipient's
         // fences, delivery state, and peer status in the SAME
         // transaction: a fence or hold that became effective after the
         // first claim must keep the node from ever mirroring an
@@ -647,7 +647,7 @@ impl Store {
         };
         // Orphan boundary: a delivery whose committed
         // message or recipient no longer exists must never be claimed
-        // — the room's deletion committed and the surviving task row is
+        //, the room's deletion committed and the surviving task row is
         // a fan-out race artifact. The gate below treats a missing
         // parent as "no gate"; this check is the defensive refusal.
         let parent_exists: Option<i64> = sqlx::query_scalar(
@@ -670,7 +670,7 @@ impl Store {
         }
         // Canceled-intent boundary: a delivery whose
         // execution intent the operator canceled after the task was
-        // created must not become executable — the intent tombstone is
+        // created must not become executable, the intent tombstone is
         // the authoritative cancellation fence at the claim gate.
         let intent_state: Option<String> = sqlx::query_scalar(
             "SELECT state FROM execution_intents WHERE message_id = ? AND recipient_id = ?",
@@ -705,7 +705,7 @@ impl Store {
             });
         }
         if existing.is_some() {
-            // The same instance already holds the claim — idempotent
+            // The same instance already holds the claim, idempotent
             // re-claim (restart mid-delivery). The current gate was
             // evaluated above: ownership idempotency must never let a
             // now-effective hold/fence/ejection through.
@@ -726,11 +726,11 @@ impl Store {
     }
 
     /// Releases a delivery claim (operator moderation op: a stuck claim
-    /// from a dead node blocks the delivery until released — claims have
+    /// from a dead node blocks the delivery until released, claims have
     /// no TTL by design). Idempotent: releasing an unclaimed task is a
     /// no-op.
     ///
-    /// * `task_id` — the delivery task to release.
+    /// * `task_id`: the delivery task to release.
     ///
     /// # Returns
     ///
@@ -749,7 +749,7 @@ impl Store {
 
     /// Reads a delivery claim, if one exists.
     ///
-    /// * `task_id` — the delivery task to query.
+    /// * `task_id`: the delivery task to query.
     ///
     /// # Returns
     ///
@@ -774,9 +774,9 @@ impl Store {
     ///
     /// The check and the transition run in one transaction.
     ///
-    /// * `task_id` — the task to cancel.
-    /// * `canceled_state` — the caller's canceled-state literal.
-    /// * `canceled_json` — the caller's serialized canceled-task blob.
+    /// * `task_id`: the task to cancel.
+    /// * `canceled_state`: the caller's canceled-state literal.
+    /// * `canceled_json`: the caller's serialized canceled-task blob.
     ///
     /// # Returns
     ///
@@ -849,7 +849,7 @@ impl Store {
     /// to the terminal canceled state with its record preserved (the
     /// delivery envelope survives).
     ///
-    /// * `task_id` — the delivery task to cancel.
+    /// * `task_id`: the delivery task to cancel.
     ///
     /// # Returns
     ///
@@ -887,8 +887,8 @@ impl Store {
         let canceled_json = serde_json::to_string(&blob)
             .map_err(|error| StoreError::Db(sqlx::Error::Encode(Box::new(error))))?;
         // A concurrent cancel that committed between the read above and
-        // this transition satisfies the idempotent contract — the task
-        // is terminal either way — so the documented `Ok(None)` holds
+        // this transition satisfies the idempotent contract, the task
+        // is terminal either way, so the documented `Ok(None)` holds
         // instead of surfacing a race as TaskTerminal/NotFound.
         let canceled = match self
             .task_begin_cancel(task_id, "canceled", &canceled_json)
@@ -915,7 +915,7 @@ struct DeliveryGateKeys {
 
 /// Parses the gate-relevant keys out of a delivery task's payload blob.
 ///
-/// * `task_json` — the stored `a2a_tasks.task_json` blob.
+/// * `task_json`: the stored `a2a_tasks.task_json` blob.
 ///
 /// # Returns
 ///

@@ -9,7 +9,7 @@ The hub owns every shared record: conversations, messages,
 deliveries, attempts, moderation events, membership, and the feed.
 Acceptance commits the message, its routing, and a durable fan-out
 obligation in one transaction; fan-out itself follows, and a startup
-repair completes any fan-out a crash left partial — so a message and
+repair completes any fan-out a crash left partial, so a message and
 its deliveries cannot silently diverge.
 
 The hub never dials anything. It listens:
@@ -35,8 +35,8 @@ The node is the per-machine process. It:
 - serves the operator UI on loopback.
 
 The node's database holds its own execution state and queue cursors.
-Anything the node can't prove — a claim it lost, a turn whose outcome
-vanished — is reported, never guessed.
+Anything the node can't prove, a claim it lost, a turn whose outcome
+vanished, is reported, never guessed.
 
 ## Why the split is what it is
 
@@ -45,7 +45,7 @@ executes. The hub commits what should happen; the node proves what
 did. Moderation is enforced at the boundary that owns the record it
 protects: the hub fences shared delivery at claim time, the node owns
 its local gates. A hub-initiated cancel removes the intent at the
-source and propagates — a canceled intent is never fanned out and
+source and propagates, a canceled intent is never fanned out and
 never re-created by repair, and an already-claimed delivery is
-canceled at the node — the hub still never reaches across and
+canceled at the node, the hub still never reaches across and
 executes anything remotely.

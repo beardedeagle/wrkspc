@@ -12,12 +12,12 @@ impl Store {
     ///
     /// An EXACT peer id wins first: once a client has resolved
     /// a reference to a canonical id, that id must never be re-resolved
-    /// as somebody else's alias — `codex` the canonical id always means
+    /// as somebody else's alias, `codex` the canonical id always means
     /// the peer `codex`, even when another peer's alias is the string
     /// `codex`. Only when no peer carries the id does the target
     /// resolve as an alias, and an ambiguous alias fails closed.
     ///
-    /// * `target` — the alias or peer id as typed by the operator.
+    /// * `target`: the alias or peer id as typed by the operator.
     ///
     /// # Errors
     ///
@@ -27,7 +27,7 @@ impl Store {
     pub async fn resolve_peer_ref(&self, target: &str) -> Result<Option<String>> {
         // Canonical-id precedence first, with the same
         // case-insensitive semantics mention resolution uses: an id
-        // match — whatever the operator's casing — always means that
+        // match (whatever the operator's casing) always means that
         // peer, and only when no peer carries the id does the target
         // resolve through alias/display name, which must be unique.
         // Two peers whose ids differ only by case are ambiguous: the
@@ -114,9 +114,9 @@ impl Store {
     /// clears a soft-forget, and re-materializes the roster row (the
     /// forget path deleted it) so the operator's restore is complete.
     ///
-    /// * `peer_id` — the peer to moderate.
-    /// * `status` — the target status.
-    /// * `actor` — who performed the action (audit trail).
+    /// * `peer_id`: the peer to moderate.
+    /// * `status`: the target status.
+    /// * `actor`: who performed the action (audit trail).
     ///
     /// # Returns
     ///
@@ -152,7 +152,7 @@ impl Store {
                     .execute(&mut *tx)
                     .await?;
                 // A restored (or un-forgotten) peer needs its cohort row
-                // back — the forget path deleted it.
+                // back, the forget path deleted it.
                 sqlx::query(
                     "INSERT OR IGNORE INTO roster (peer_id, name, alias, class, host_id, status, state, updated_at)
                      SELECT p.id, p.name, p.alias, p.class, p.host_id, p.status, COALESCE(pr.state, 'unknown'), ?
@@ -250,13 +250,13 @@ impl Store {
 
     /// Soft-forgets an ejected peer: stamps `forgotten_at` and deletes
     /// its roster row, so the cohort entry disappears. The `peers` row
-    /// survives — message, fence, and attempt foreign keys reference it
-    /// — and any certificate revocation is preserved (a banned peer
+    /// survives, message, fence, and attempt foreign keys reference it
+    ///, and any certificate revocation is preserved (a banned peer
     /// stays banned at the TLS layer). Forgotten peers are refused
     /// re-enrolment by the presence path.
     ///
-    /// * `peer_id` — the peer to forget.
-    /// * `actor` — who performed the action (audit trail).
+    /// * `peer_id`: the peer to forget.
+    /// * `actor`: who performed the action (audit trail).
     ///
     /// # Returns
     ///
@@ -300,7 +300,7 @@ impl Store {
 
     /// Reads the moderation audit log, newest first.
     ///
-    /// * `limit` — the maximum number of rows to return.
+    /// * `limit`: the maximum number of rows to return.
     ///
     /// # Errors
     ///
@@ -327,8 +327,8 @@ impl Store {
     /// the leaf, and a ban must revoke the serial the peer presents now,
     /// not the first one the hub ever saw.
     ///
-    /// * `host_id` — the presenting host (the certificate's first SAN).
-    /// * `serial` — the lowercase hex certificate serial.
+    /// * `host_id`: the presenting host (the certificate's first SAN).
+    /// * `serial`: the lowercase hex certificate serial.
     ///
     /// # Errors
     ///

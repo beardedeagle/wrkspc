@@ -6,7 +6,7 @@ use wrkspc_core::Store;
 /// `message/send`, recording each success in the hub-outbound ledger.
 ///
 /// Only messages whose sender is enrolled on this node's own host
-/// qualify — hub-mirrored deliveries carry a remote sender host and
+/// qualify, hub-mirrored deliveries carry a remote sender host and
 /// are never re-sent.
 ///
 /// `a2a` is the hub A2A client (this node's mTLS identity); `store` is

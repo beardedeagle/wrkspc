@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# wrkspc installer + guided setup (macOS, Linux — glibc and musl).
+# wrkspc installer + guided setup (macOS, Linux, glibc and musl).
 #
 # What it does:
 #   1. Resolves the release (WRKSPC_VERSION, default: latest) and the
@@ -21,7 +21,7 @@
 #
 # Overrides: WRKSPC_VERSION, WRKSPC_BASE_URL, WRKSPC_INSTALL_DIR,
 # WRKSPC_SHARE, WRKSPC_YES, WRKSPC_NO_SETUP, WRKSPC_NO_SKILLS,
-# WRKSPC_NO_ATTESTATION — or flags: --yes --no-setup --no-skills
+# WRKSPC_NO_ATTESTATION, or flags: --yes --no-setup --no-skills
 # --no-attestation.
 set -euo pipefail
 
@@ -61,13 +61,13 @@ detect_target() {
                 x86_64) echo "wrkspc-x86_64-unknown-linux-$libc" ;;
                 aarch64|arm64)
                     if [[ "$libc" == "musl" ]]; then
-                        die "no ARM64 musl artifact exists in the release matrix — install glibc or build from source"
+                        die "no ARM64 musl artifact exists in the release matrix, install glibc or build from source"
                     fi
                     echo "wrkspc-aarch64-unknown-linux-gnu" ;;
                 *) die "unsupported Linux architecture: $arch" ;;
             esac ;;
         *)
-            die "unsupported OS: $os — use install.ps1 on Windows" ;;
+            die "unsupported OS: $os, use install.ps1 on Windows" ;;
     esac
 }
 
@@ -93,7 +93,7 @@ toml_escape() {
 }
 
 ask() {
-    # ask <prompt> <default> — honors WRKSPC_YES (returns the default).
+    # ask <prompt> <default>, honors WRKSPC_YES (returns the default).
     # The prompt goes to stderr; stdout carries ONLY the answer, since
     # every caller captures ask with command substitution and a prompt
     # in the capture would poison the equality checks.
@@ -124,7 +124,7 @@ resolve_version() {
 }
 
 sha256_of() {
-    # sha256_of <file> — sha256sum on Linux, shasum on macOS/BSD.
+    # sha256_of <file>, sha256sum on Linux, shasum on macOS/BSD.
     if command -v sha256sum >/dev/null 2>&1; then
         sha256sum "$1" | awk '{print $1}'
     else
@@ -140,7 +140,7 @@ install_binary() {
     target="$(detect_target)"
     version="$(resolve_version)"
     case "$target" in
-        *windows*) die "this script does not handle Windows — use install.ps1" ;;
+        *windows*) die "this script does not handle Windows, use install.ps1" ;;
         *) archive="$target.tar.gz" ;;
     esac
 
@@ -162,9 +162,9 @@ install_binary() {
         && gh auth status >/dev/null 2>&1; then
         info "verifying Sigstore attestation"
         (cd "$tmpdir" && gh attestation verify "$archive" --repo "$REPO") \
-            || die "attestation verification failed — refusing to install"
+            || die "attestation verification failed, refusing to install"
     elif [[ "$NO_ATTESTATION" != "1" ]]; then
-        info "gh not authenticated — attestation skipped (checksum still verified)"
+        info "gh not authenticated, attestation skipped (checksum still verified)"
     fi
 
     info "extracting"
@@ -177,7 +177,7 @@ install_binary() {
     "$INSTALL_DIR/wrkspc" --version
 
     if [[ ":$PATH:" != *":$INSTALL_DIR:"* ]]; then
-        printf 'note: %s is not on PATH — add it with:\n' "$INSTALL_DIR" >&2
+        printf 'note: %s is not on PATH, add it with:\n' "$INSTALL_DIR" >&2
         # shellcheck disable=SC2016  # the literal $PATH is the hint's point
         printf '      export PATH="%s:$PATH"\n' "$INSTALL_DIR" >&2
     fi
@@ -196,14 +196,14 @@ setup_pki() {
     [[ "$proceed" == "y" ]] || return 0
 
     command -v openssl >/dev/null 2>&1 \
-        || die "openssl is required for PKI generation — install it or bring your own certificates"
+        || die "openssl is required for PKI generation, install it or bring your own certificates"
 
     mkdir -p "$PKI_DIR"
     (
         umask 077
         if [[ -f "$PKI_DIR/ca.pem" ]]; then
             local reuse
-            reuse="$(ask "CA already exists at $PKI_DIR/ca.pem — reuse it? (y/n)" "y")"
+            reuse="$(ask "CA already exists at $PKI_DIR/ca.pem, reuse it? (y/n)" "y")"
             [[ "$reuse" != "y" ]] && return 0
         else
             local ca_cn ca_days
@@ -264,7 +264,7 @@ setup_node() {
 
     if [[ -f "$node_dir/bindings.toml" ]]; then
         local keep
-        keep="$(ask "bindings.toml exists — keep it? (n regenerates)" "y")"
+        keep="$(ask "bindings.toml exists, keep it? (n regenerates)" "y")"
         if [[ "$keep" == "y" ]]; then
             info "keeping $node_dir/bindings.toml"
             return 0
@@ -350,12 +350,12 @@ setup_skills() {
 
 token_pointer() {
     cat <<'EOF'
-UI token: the operator UI's bearer token is managed by wrkspc itself —
+UI token: the operator UI's bearer token is managed by wrkspc itself,
 on macOS it lives in the Keychain (run `wrkspc ui-token` to copy it),
 elsewhere it is stored beside the hub database with 0600 permissions
 (`wrkspc ui-token --db <hub db>`). For a supervised/container hub, put
 WRKSPC_UI_TOKEN in the service unit's environment, never a shell
-dotfile — the env override is authoritative while set.
+dotfile, the env override is authoritative while set.
 EOF
 }
 
@@ -374,9 +374,9 @@ main() {
     # that dies under set -e at the first prompt. Refuse the pipe form
     # unless it is explicitly non-interactive.
     if [[ "$NO_SETUP" != "1" && "$YES" != "1" && ! -t 0 ]]; then
-        die "interactive prompts need a terminal — download and run the script, or pipe it with --yes"
+        die "interactive prompts need a terminal, download and run the script, or pipe it with --yes"
     fi
-    info "wrkspc installer — $REPO"
+    info "wrkspc installer, $REPO"
     install_binary
     if [[ "$NO_SETUP" != "1" ]]; then
         setup_pki
@@ -387,7 +387,7 @@ main() {
         fi
         token_pointer
     fi
-    info "done — see https://beardedeagle.github.io/wrkspc/getting-started/quick-start.html"
+    info "done, see https://beardedeagle.github.io/wrkspc/getting-started/quick-start.html"
 }
 
 main "$@"

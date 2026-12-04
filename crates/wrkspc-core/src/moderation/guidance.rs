@@ -61,7 +61,7 @@ impl Store {
     /// Read-only view: the UI's pending list reads through here, so the
     /// dispatcher's claim state is deliberately NOT filtered out.
     ///
-    /// * `conversation_id` — the conversation.
+    /// * `conversation_id`: the conversation.
     ///
     /// # Errors
     ///
@@ -94,8 +94,8 @@ impl Store {
     /// same guidance. The claim is released (not marked delivered) when
     /// the attempt does not resolve successfully.
     ///
-    /// * `conversation_id` — the conversation.
-    /// * `attempt_id` — the claiming attempt.
+    /// * `conversation_id`: the conversation.
+    /// * `attempt_id`: the claiming attempt.
     ///
     /// # Errors
     ///
@@ -137,7 +137,7 @@ impl Store {
     /// pending queue and re-ride the next turn (the attempt did not
     /// resolve successfully).
     ///
-    /// * `attempt_id` — the attempt whose claim is released.
+    /// * `attempt_id`: the attempt whose claim is released.
     ///
     /// # Errors
     ///
@@ -153,10 +153,10 @@ impl Store {
     /// Ingests hub-originated guidance into the local table (the
     /// hub→node propagation leg): the hub's ids are kept verbatim so
     /// the consumption ack can address the authoritative rows.
-    /// Idempotent — a re-delivered envelope does not duplicate rows.
+    /// Idempotent, a re-delivered envelope does not duplicate rows.
     ///
-    /// * `conversation_id` — the conversation.
-    /// * `entries` — `(id, author_id, text)` triples from the envelope.
+    /// * `conversation_id`: the conversation.
+    /// * `entries`: `(id, author_id, text)` triples from the envelope.
     ///
     /// # Errors
     ///
@@ -201,10 +201,10 @@ impl Store {
         Ok(())
     }
 
-    /// Lists the ids of delivered guidance for a conversation — the
+    /// Lists the ids of delivered guidance for a conversation, the
     /// consumption ack set the node reports back to the hub.
     ///
-    /// * `conversation_id` — the conversation.
+    /// * `conversation_id`: the conversation.
     ///
     /// # Errors
     ///

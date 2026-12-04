@@ -4,7 +4,7 @@
 //! Lifecycle per intent: claim (fence-gated, idempotent, unknown-blocking)
 //! → pre-dispatch cancel check → mark dispatched (delivery accounting) →
 //! prompt (guidance-prefixed) → terminal state from the ACP stop reason.
-//! Any driver error marks the attempt unknown — the conservative contract:
+//! Any driver error marks the attempt unknown, the conservative contract:
 //! when the outcome is undeterminable, the session is blocked until the
 //! operator reconciles. On startup, open attempts from a previous run are
 //! marked unknown for the same reason (the hub runs one dispatcher per
@@ -18,7 +18,7 @@
 //! the dispatch-state mutex is poisoned (a task panicked mid-mutation);
 //! recovering possibly torn state would corrupt the busy gate and the
 //! in-flight tracking, so the panic is deliberate and scoped to that
-//! single site via `#[expect(clippy::panic)]` — any future panic or
+//! single site via `#[expect(clippy::panic)]`, any future panic or
 //! unwrap in this module re-triggers the lint.
 
 use crate::driver::SessionProvider;
@@ -111,11 +111,11 @@ struct DispatchState {
     /// Attempts with an actively running drive task.
     active: HashSet<String>,
     /// Peers with an in-flight turn (serialized per session: one turn at
-    /// a time — also what makes chunk attribution unambiguous).
+    /// a time, also what makes chunk attribution unambiguous).
     ///
     /// Keyed by PEER id, not the adapter-provided session id: session
     /// ids are adapter-chosen strings that independent adapters may
-    /// repeat — a peer's session is unique on this node, so the
+    /// repeat, a peer's session is unique on this node, so the
     /// peer id is the collision-proof serialization key.
     busy_peers: HashSet<String>,
     /// In-flight turns by attempt id.
@@ -129,7 +129,7 @@ struct DispatchState {
     /// Lookups currently running for an intent, keyed
     /// `"message_id/recipient_id"`: one claim-and-drive task per intent
     /// at a time, covering the lookup itself. Without it, a lookup
-    /// slower than the tick spawns overlapping tasks for one intent —
+    /// slower than the tick spawns overlapping tasks for one intent,
     /// and a stale task's timeout can mark an attempt unknown that
     /// another drive is actively executing.
     lookup_pending: HashSet<String>,
@@ -152,9 +152,9 @@ pub struct DispatcherHandle {
 
 /// Locks the dispatch-state mutex.
 ///
-/// Poison here is an unrecoverable invariant violation — a task
+/// Poison here is an unrecoverable invariant violation, a task
 /// panicked while mid-mutation of the busy gate / in-flight tracking
-/// — so the lock panics deliberately instead of recovering possibly
+///, so the lock panics deliberately instead of recovering possibly
 /// torn state. This is the dispatcher's single reviewed invariant-
 /// panic site (see the module docs).
 #[expect(
@@ -175,9 +175,9 @@ impl DispatcherHandle {
     /// interrupted via the bound session and confirmed by the turn's
     /// `Cancelled` stop reason.
     ///
-    /// * `message_id` — the message whose execution to cancel.
-    /// * `recipient_id` — the recipient whose intent to cancel.
-    /// * `set_by` — the operator/peer requesting cancellation.
+    /// * `message_id`: the message whose execution to cancel.
+    /// * `recipient_id`: the recipient whose intent to cancel.
+    /// * `set_by`: the operator/peer requesting cancellation.
     ///
     /// # Returns
     ///
@@ -245,10 +245,10 @@ impl std::fmt::Debug for Dispatcher {
 impl Dispatcher {
     /// Builds a dispatcher over a store and session provider.
     ///
-    /// * `store` — the transactional store (the dispatcher owns the
+    /// * `store`: the transactional store (the dispatcher owns the
     ///   exclusive lock for the hub).
-    /// * `provider` — resolves peers to bound sessions.
-    /// * `config` — tuning.
+    /// * `provider`: resolves peers to bound sessions.
+    /// * `config`: tuning.
     ///
     /// # Returns
     ///
@@ -281,7 +281,7 @@ impl Dispatcher {
     /// panicked drive is attributed to its attempt and reconciled as
     /// unknown instead of silently freeing the session.
     ///
-    /// * `shutdown` — a future that ends the loop when it resolves.
+    /// * `shutdown`: a future that ends the loop when it resolves.
     ///
     /// # Errors
     ///
@@ -331,7 +331,7 @@ impl Dispatcher {
                 .mark_unknown(&open.attempt_id, "dispatcher restart during attempt")
                 .await?;
             // The visible feed event is best-effort: a failure here
-            // must not abort the sweep — the remaining open attempts
+            // must not abort the sweep, the remaining open attempts
             // still need their unknown transition, and dispatch must
             // not resume while any open attempt is unreconciled.
             if let Err(error) = self
@@ -412,7 +412,7 @@ impl Dispatcher {
     }
 
     /// One claim sweep: enumerates due intents and spawns a claim-and-
-    /// drive task for each. The central loop never awaits adapter work —
+    /// drive task for each. The central loop never awaits adapter work,
     /// each task performs its own deadline-bounded lookup.
     async fn claim_due(&mut self, tasks: &mut JoinSet<DriveOutput>) {
         let Ok(due) = self
@@ -425,7 +425,7 @@ impl Dispatcher {
         };
         // Due order per peer: at most ONE claim task per recipient per
         // sweep. Due intents come back oldest-first, and the busy slot
-        // is claimed inside the spawned task — without this pre-filter
+        // is claimed inside the spawned task, without this pre-filter
         // a newer intent whose lookup wins the race would take the
         // peer's slot and dispatch siblings out of order.
         let mut swept_peers = HashSet::new();
@@ -482,7 +482,7 @@ impl Dispatcher {
     /// Services a cancel command WITHOUT awaiting any adapter future:
     /// the durable cancellation is recorded in the store (bounded by
     /// the store's own timeouts), the caller is answered, and the
-    /// adapter interrupt — when an in-flight turn exists — runs as a
+    /// adapter interrupt (when an in-flight turn exists) runs as a
     /// supervised, deadline-bounded task. A cancel that lands while
     /// the drive is still preparing (claimed but not yet registered)
     /// is parked in `pending_cancels` for the drive to consume.
@@ -577,7 +577,7 @@ async fn claim_and_drive(
     };
 
     // Busy gate BEFORE claim: one turn in flight per session. An intent
-    // whose session is busy stays queued (retried next tick) — claimed
+    // whose session is busy stays queued (retried next tick), claimed
     // but undriven intents would otherwise wedge behind their own open
     // attempt. The lookup runs outside the state lock (it may spawn a
     // session); the busy insert itself stays lock-serialized. The
@@ -604,7 +604,7 @@ async fn claim_and_drive(
             // A timed-out lookup retries while the adapter may just be
             // slow (a cold start): the intent stays queued for the
             // next sweep. But a PERMANENTLY nonresponsive adapter must
-            // surface instead of retrying silently forever — after
+            // surface instead of retrying silently forever, after
             // LOOKUP_TIMEOUTS_BEFORE_UNKNOWN consecutive timeouts the
             // intent is claimed fresh-only (a concurrent drive's
             // attempt is never touched) and marked unknown.
@@ -666,7 +666,7 @@ async fn claim_and_drive(
             return ok(attempt_id);
         }
     };
-    // Any COMPLETED lookup — the adapter answered — clears the
+    // Any COMPLETED lookup (the adapter answered) clears the
     // consecutive-timeout streak for this intent.
     {
         let mut state_guard = lock_state(&state);
@@ -692,7 +692,7 @@ async fn claim_and_drive(
                     // DIFFERENT session than the one the unconfirmed
                     // turn was left running on. The registry replaces
                     // a session only when the old one closes, so the
-                    // old turn's transport is provably gone — and
+                    // old turn's transport is provably gone, and
                     // chunk recording is session-scoped, so nothing
                     // can be misattributed. The slot is released and
                     // the new session proceeds.
@@ -740,7 +740,7 @@ async fn claim_and_drive(
     {
         let mut state_guard = lock_state(&state);
         if !state_guard.active.insert(claim.clone()) {
-            // Already being driven: release the busy slot taken above —
+            // Already being driven: release the busy slot taken above,
             // only when this task took it (a no-binding lookup never
             // inserted one).
             if busy_peer.is_some() {

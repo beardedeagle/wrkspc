@@ -270,7 +270,7 @@ fn held_delivery_survives_restart_and_releases_cleanly() {
     let (node, port, token) = boot(&dir, &db, fake.to_str().unwrap());
     let client = api_client(&token);
 
-    // The hold must land while the delivery is still queued — but the
+    // The hold must land while the delivery is still queued, but the
     // dispatcher ticks every 250 ms and the fake agent answers
     // instantly, so racing post → hold → assert-held against the tick
     // flakes under load (a dispatched delivery refuses the hold with

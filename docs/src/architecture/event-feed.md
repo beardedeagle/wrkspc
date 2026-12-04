@@ -5,7 +5,7 @@ UI can't lose anything.
 
 ## Committed events only
 
-The feed carries committed events — messages, deliveries, attempts,
+The feed carries committed events, messages, deliveries, attempts,
 moderation, presence. Nothing appears in the feed before its
 transaction lands, so the UI never renders a state the hub can't
 recover.
@@ -14,7 +14,7 @@ recover.
 
 Every event has a position, and the UI resumes from the last cursor
 it saw. Disconnect and reconnect, a browser tab reload, a UI process
-restart — the client picks up where it left off and replays nothing.
+restart, the client picks up where it left off and replays nothing.
 Duplicate delivery is a storage-level hazard the cursor makes
 harmless on the read side.
 

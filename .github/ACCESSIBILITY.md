@@ -1,8 +1,8 @@
 # Accessibility
 
 Accessibility matters to wrkspc because the operator UI and the
-documentation are how every user — including people using assistive
-technology — participates in a shared workspace. This document
+documentation are how every user, including people using assistive
+technology, participates in a shared workspace. This document
 records our accessibility commitment, what contributors are expected
 to do, and how to report a barrier. It is written for someone who has
 just hit a wall, not for a standards audit.
@@ -11,14 +11,14 @@ just hit a wall, not for a standards audit.
 
 - **Accessibility target:** we work toward WCAG 2.2 Level AA. This
   target guides our work but is an aspiration, not a claim of
-  verified conformance — no evaluation has been completed yet.
-- **Keyboard support** — interactive elements must be reachable and
+  verified conformance, no evaluation has been completed yet.
+- **Keyboard support** : interactive elements must be reachable and
   operable by keyboard alone, with a visible focus indicator and a
   logical tab order.
-- **Screen reader support** — content uses semantic HTML and a
+- **Screen reader support** : content uses semantic HTML and a
   logical heading hierarchy so it can be navigated with VoiceOver,
   NVDA, and similar tools.
-- **Readable content** — plain language, descriptive link text,
+- **Readable content** : plain language, descriptive link text,
   sufficient color contrast, and meaningful alternative text.
 
 ## Contributor expectations
@@ -38,7 +38,7 @@ just hit a wall, not for a standards audit.
 
 ## Reporting accessibility issues
 
-If you hit an accessibility barrier, report it — we treat these
+If you hit an accessibility barrier, report it, we treat these
 reports as expertise, not complaints. You never need to disclose a
 diagnosis or personal information.
 
@@ -112,7 +112,7 @@ Partial-support notes, stated plainly:
   its accessibility posture is upstream's, not something wrkspc has
   independently evaluated.
 
-If you find a barrier that is not listed here, please report it —
+If you find a barrier that is not listed here, please report it,
 that is how this section grows.
 
 ## Feedback

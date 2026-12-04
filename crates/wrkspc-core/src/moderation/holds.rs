@@ -56,9 +56,9 @@ impl Store {
     ///
     /// Idempotent: holding an already-held delivery is a no-op.
     ///
-    /// * `message_id` — the message whose delivery to hold.
-    /// * `peer_id` — the recipient.
-    /// * `set_by` — the operator/peer requesting the hold.
+    /// * `message_id`: the message whose delivery to hold.
+    /// * `peer_id`: the recipient.
+    /// * `set_by`: the operator/peer requesting the hold.
     ///
     /// # Errors
     ///
@@ -68,7 +68,7 @@ impl Store {
     /// in a state that cannot be held (`delivered`/`expired`/
     /// `blocked`), and [`StoreError::Db`] on failure.
     pub async fn hold_delivery(&self, message_id: &str, peer_id: &str, set_by: &str) -> Result<()> {
-        // IMMEDIATE: the hold is a read-modify-write — the state check
+        // IMMEDIATE: the hold is a read-modify-write, the state check
         // and the UPDATE must not race another writer's commit
         // (deferred snapshots surface as SQLITE_BUSY_SNAPSHOT).
         let mut tx = self.pool().begin_with("BEGIN IMMEDIATE").await?;
@@ -129,8 +129,8 @@ impl Store {
     /// (moderation can land after the claim); the delivery claim path
     /// runs the same checks at the hub's claim boundary.
     ///
-    /// * `message_id` — the message being delivered.
-    /// * `peer_id` — the recipient.
+    /// * `message_id`: the message being delivered.
+    /// * `peer_id`: the recipient.
     ///
     /// # Returns
     ///
@@ -157,9 +157,9 @@ impl Store {
 
     /// Releases a held delivery back into the eligible queue.
     ///
-    /// * `message_id` — the message whose delivery to release.
-    /// * `peer_id` — the recipient.
-    /// * `set_by` — the operator/peer requesting the release.
+    /// * `message_id`: the message whose delivery to release.
+    /// * `peer_id`: the recipient.
+    /// * `set_by`: the operator/peer requesting the release.
     ///
     /// # Errors
     ///
@@ -226,9 +226,9 @@ impl Store {
 /// kinds))` describing the first blocking gate, or `None` when the
 /// delivery may proceed.
 ///
-/// * `tx` — the open transaction the checks run in.
-/// * `message_id` — the message being delivered.
-/// * `peer_id` — the recipient.
+/// * `tx`: the open transaction the checks run in.
+/// * `message_id`: the message being delivered.
+/// * `peer_id`: the recipient.
 ///
 /// # Returns
 ///
@@ -242,7 +242,7 @@ pub(crate) async fn delivery_gate_in_tx(
     message_id: &str,
     peer_id: &str,
 ) -> Result<Option<(String, String)>> {
-    // One conversation lookup serves every branch below — the fence,
+    // One conversation lookup serves every branch below, the fence,
     // delivery-state, and peer gates all report the message's room.
     let conversation_id: String =
         sqlx::query_scalar("SELECT conversation_id FROM messages WHERE id = ?")

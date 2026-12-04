@@ -1,4 +1,4 @@
-//! `wrkspc status` — one command that answers the questions an outside
+//! `wrkspc status`: one command that answers the questions an outside
 //! session asks: is a node running on this machine, is the hub
 //! reachable, who is enrolled here, and what is the exact command that
 //! connects a harness session?
@@ -110,7 +110,7 @@ fn flags_from_argv(argv: &[String]) -> Resolved {
 /// The launchd job's `ProgramArguments` for a job whose arguments look
 /// like `wrkspc node run …` (the node's supervisor configuration on
 /// macOS). `None` when there is no such job or its plist cannot be
-/// read — the caller then falls back to its defaults.
+/// read, the caller then falls back to its defaults.
 #[cfg(target_os = "macos")]
 fn launchd_node_argv(home: &Path) -> Option<Vec<String>> {
     let agents = home.join("Library/LaunchAgents");
@@ -139,7 +139,7 @@ fn launchd_node_argv(_home: &Path) -> Option<Vec<String>> {
 
 /// Extracts the `ProgramArguments` string values from a launchd XML
 /// plist without a plist parser: find the key, then collect every
-/// `<string>` until the enclosing `</array>`. Fail-closed — any
+/// `<string>` until the enclosing `</array>`. Fail-closed, any
 /// unexpected shape yields `None` so a parse surprise can never
 /// fabricate a wrong path or address. launchd is macOS-only, so the
 /// function exists only there.
@@ -215,7 +215,7 @@ fn resolve(args: &StatusArgs) -> Result<Resolved, String> {
     Ok(resolved)
 }
 
-/// Probes one health endpoint. Any HTTP answer counts as serving —
+/// Probes one health endpoint. Any HTTP answer counts as serving,
 /// 401 is the token gate doing its job, not a failure.
 async fn probe(url: &str, tls_ca: Option<&Path>, timeout_secs: u64) -> Probe {
     let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(timeout_secs));
@@ -252,8 +252,8 @@ async fn probe(url: &str, tls_ca: Option<&Path>, timeout_secs: u64) -> Probe {
 /// One rendered line pair of a surface's state.
 fn surface_line(name: &str, address: &str, state: &Probe) -> String {
     match state {
-        Probe::Answering(status) => format!("{name}: {address} — answers {status} (serving)"),
-        Probe::Unreachable(error) => format!("{name}: {address} — unreachable ({error})"),
+        Probe::Answering(status) => format!("{name}: {address}; answers {status} (serving)"),
+        Probe::Unreachable(error) => format!("{name}: {address}; unreachable ({error})"),
     }
 }
 
@@ -305,7 +305,7 @@ fn connect_line(resolved: &Resolved, bindings: Option<&crate::bindings::Bindings
         })
         .filter(|ids| !ids.is_empty());
     let fresh = match taken {
-        Some(ids) => format!(" (use a fresh peer id — not one of: {ids})"),
+        Some(ids) => format!(" (use a fresh peer id, not one of: {ids})"),
         None => String::new(),
     };
     format!("wrkspc mcp-bridge --db {db} --peer <fresh peer id>{hub_flag}{fresh}")
@@ -327,7 +327,7 @@ fn shell_quote(value: &str) -> String {
 /// Runs the report: resolves the configuration, probes, reads the
 /// bindings, and prints everything an unenrolled session needs to
 /// quote back to the operator. Always exits 0: this is a diagnostic,
-/// not a health gate — a stopped node is a reportable state, not a
+/// not a health gate, a stopped node is a reportable state, not a
 /// failure.
 ///
 /// `args` is the parsed `status` command line.
@@ -352,7 +352,7 @@ pub async fn run_status(args: StatusArgs) -> Result<(), Box<dyn std::error::Erro
             )
             .await,
         ),
-        None => "hub: not configured — pass --hub (and --tls-ca for https) to probe it".to_string(),
+        None => "hub: not configured; pass --hub (and --tls-ca for https) to probe it".to_string(),
     };
 
     // A missing bindings file is a reportable state (nothing enrolled
@@ -506,7 +506,7 @@ mod tests {
     fn surface_line_distinguishes_serving_from_unreachable() {
         assert_eq!(
             surface_line("node", "http://127.0.0.1:8083", &Probe::Answering(401)),
-            "node: http://127.0.0.1:8083 — answers 401 (serving)"
+            "node: http://127.0.0.1:8083; answers 401 (serving)"
         );
         assert_eq!(
             surface_line(
@@ -514,7 +514,7 @@ mod tests {
                 "https://hub.example:8443",
                 &Probe::Unreachable("tls".into())
             ),
-            "hub: https://hub.example:8443 — unreachable (tls)"
+            "hub: https://hub.example:8443; unreachable (tls)"
         );
     }
 

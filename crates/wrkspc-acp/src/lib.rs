@@ -1,4 +1,4 @@
-//! wrkspc-acp — the ACP client: transports, the session handle, and the
+//! wrkspc-acp, the ACP client: transports, the session handle, and the
 //! stop-reason → lifecycle mapping.
 //!
 //! The HLD's transport seam lives in [`transport::AcpTransport`]:

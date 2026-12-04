@@ -31,11 +31,11 @@ enum Recorded {
 /// agent sends none) so a reader can tell where one agent message
 /// ends and the next begins within a turn.
 ///
-/// * `store` — the transactional store.
-/// * `conversation_id` — the owning conversation.
-/// * `attempt_id` — the in-flight attempt.
-/// * `session_id` — the bound session.
-/// * `update` — the session update.
+/// * `store`: the transactional store.
+/// * `conversation_id`: the owning conversation.
+/// * `attempt_id`: the in-flight attempt.
+/// * `session_id`: the bound session.
+/// * `update`: the session update.
 ///
 /// # Errors
 ///
@@ -75,7 +75,7 @@ async fn record_chunk(
 struct ActiveGuard {
     attempt_id: String,
     /// The busy slot this drive holds (`Some(peer_id)` when the busy
-    /// insert succeeded) — keyed by peer id, like the set itself.
+    /// insert succeeded), keyed by peer id, like the set itself.
     busy_peer: Option<String>,
     /// The session the turn ran on: recorded with the quarantine so a
     /// later sweep can release it once the peer binds a different one.
@@ -91,7 +91,7 @@ impl Drop for ActiveGuard {
         let mut state = super::lock_state(&self.state);
         state.active.remove(&self.attempt_id);
         state.in_flight.remove(&self.attempt_id);
-        // Every drive exit clears the attempt's parked cancel — an
+        // Every drive exit clears the attempt's parked cancel, an
         // early return before registration must not strand a watch
         // channel for the dispatcher's lifetime.
         state.pending_cancels.remove(&self.attempt_id);
@@ -102,7 +102,7 @@ impl Drop for ActiveGuard {
             // Quarantine: the unconfirmed turn still runs on this
             // session, so the busy slot stays. The protected session is
             // recorded so a later claim can release the slot once the
-            // peer binds a DIFFERENT session — the old transport is
+            // peer binds a DIFFERENT session, the old transport is
             // provably gone, and chunk recording is session-scoped, so
             // no misattribution can follow.
             if let Some(session_id) = &self.session_id {
@@ -136,18 +136,18 @@ pub(crate) struct DriveContext {
 
 /// Drives one claimed intent to its terminal state.
 ///
-/// * `ctx` — the shared drive context.
-/// * `intent` — the claimed intent.
-/// * `attempt_id` — the claim.
-/// * `binding` — the binding selected at claim time (`None` when the
+/// * `ctx`: the shared drive context.
+/// * `intent`: the claimed intent.
+/// * `attempt_id`: the claim.
+/// * `binding`: the binding selected at claim time (`None` when the
 ///   recipient has no session).
-/// * `busy_peer` — the busy slot this drive holds (`Some(peer_id)`
+/// * `busy_peer`: the busy slot this drive holds (`Some(peer_id)`
 ///   when the busy insert succeeded).
 ///
 /// # Errors
 ///
 /// Returns the failure reason when the attempt's terminal (or unknown)
-/// state could not be durably written — the caller reconciles it.
+/// state could not be durably written, the caller reconciles it.
 pub(crate) async fn drive_intent(
     ctx: DriveContext,
     intent: DueIntent,
@@ -176,7 +176,7 @@ pub(crate) async fn drive_intent(
     // of the preparation awaits below) still stops the turn.
 
     // The binding selected at claim time is retained; the lookup below
-    // is only a churn re-check — a second resolve that yields a
+    // is only a churn re-check, a second resolve that yields a
     // different session (or hangs) means the binding state changed
     // mid-claim, which is undeterminable.
     let Some(binding) = binding else {
@@ -208,7 +208,7 @@ pub(crate) async fn drive_intent(
     )))];
     blocks.push(ContentBlock::Text(TextContent::new(intent.content.clone())));
 
-    // The dispatch boundary — the LAST decision point before the prompt
+    // The dispatch boundary, the LAST decision point before the prompt
     // send. A cancel or a moderation gate (fence, hold, ejected peer)
     // that became effective any time after the claim is enforced here.
 
@@ -310,7 +310,7 @@ pub(crate) async fn drive_intent(
                     // An operator cancel flipped the flag mid-turn: the
                     // durable cancellation is recorded and the adapter
                     // interrupt was attempted. The terminal state must
-                    // come from the adapter's REAL outcome — a
+                    // come from the adapter's REAL outcome, a
                     // synthetic Cancelled would release the busy slot
                     // while the ACP request still streams, letting the
                     // next turn attribute the old turn's chunks to
@@ -356,7 +356,7 @@ pub(crate) async fn drive_intent(
                         Ok(_) => {}
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(dropped)) => {
                             // The receiver lagged the adapter: commit a
-                            // visible gap and KEEP listening — the
+                            // visible gap and KEEP listening, the
                             // receiver stays valid and future chunks
                             // must not be dropped silently.
                             record_gap(
@@ -534,7 +534,7 @@ pub(crate) async fn drive_intent(
     Ok(())
 }
 
-/// Stage 1 of the drive security order: the binding churn re-check — a
+/// Stage 1 of the drive security order: the binding churn re-check, a
 /// second resolve that yields a different session (or hangs) means the
 /// binding state changed mid-claim, which is undeterminable.
 /// Returns `false` after writing the unknown attempt.
@@ -599,7 +599,7 @@ async fn stage_recheck_binding(
 }
 
 /// Stage 2: the dispatched write. A failure is recorded and the attempt
-/// goes unknown for operator reconciliation — never a silent undriven
+/// goes unknown for operator reconciliation, never a silent undriven
 /// claim. Returns `false` after writing the unknown attempt.
 async fn stage_mark_dispatched(
     store: &Store,
@@ -632,7 +632,7 @@ async fn stage_mark_dispatched(
     Ok(true)
 }
 
-/// Stage 3: the cancel check at the dispatch boundary — a cancel that
+/// Stage 3: the cancel check at the dispatch boundary, a cancel that
 /// became effective any time after the claim is enforced here, before
 /// anything else can happen. Returns `false` after closing the attempt.
 async fn stage_boundary_cancel(
@@ -686,7 +686,7 @@ async fn stage_boundary_cancel(
     Ok(true)
 }
 
-/// Stage 4: the moderation delivery gate — a fence or hold that became
+/// Stage 4: the moderation delivery gate, a fence or hold that became
 /// effective after the claim gates the attempt before the prompt. The
 /// delivery stays deliverable once the gate clears; only the attempt
 /// closes. Returns `false` after closing or marking the attempt.
@@ -702,7 +702,7 @@ async fn stage_delivery_gate(
         match error {
             wrkspc_core::StoreError::BlockedByFence { kinds, .. } => {
                 // The gate stopped this attempt BEFORE the prompt: close
-                // it and return the intent to the queue — the delivery
+                // it and return the intent to the queue, the delivery
                 // stays deliverable once the gate clears (a gate is not
                 // an operator cancellation).
                 let reason = format!("moderation gate after claim: {kinds}");
@@ -765,7 +765,7 @@ async fn stage_delivery_gate(
     Ok(true)
 }
 
-/// Stage 5: registration — the pending-cancel consume and the in-flight
+/// Stage 5: registration, the pending-cancel consume and the in-flight
 /// registration share ONE lock, so a cancellation durably recorded
 /// during the claim-to-registration window is consumed here and the
 /// prompt is never sent. Returns the cancel flag pair, or `None` when a
@@ -789,7 +789,7 @@ async fn stage_registration(
     // cancellation durably recorded during the claim-to-registration
     // window is consumed here and the prompt is never sent.
     let (cancel_flag_tx, cancel_flag_rx) = tokio::sync::watch::channel(false);
-    // The pending-cancel consume and the registration share ONE lock —
+    // The pending-cancel consume and the registration share ONE lock,
     // and the lock never spans an await (the drive task must stay
     // Send). A cancellation durably recorded during the
     // claim-to-registration window is consumed here and the prompt is
@@ -839,7 +839,7 @@ async fn stage_registration(
 }
 
 /// Stage 6: the guidance claim (atomically, right before the send) and
-/// the post-claim cancel check — a cancel that landed while claiming
+/// the post-claim cancel check, a cancel that landed while claiming
 /// releases the claim and never sends the prompt. Returns the claimed
 /// guidance, or `None` when the attempt was closed instead.
 async fn stage_guidance(
@@ -854,7 +854,7 @@ async fn stage_guidance(
     // the same guidance. The claim is released if the attempt does not
     // resolve successfully, so guidance never vanishes into a dead
     // driver or a failed send. A claim failure fails the attempt
-    // visibly — guidance is part of the dispatch contract.
+    // visibly, guidance is part of the dispatch contract.
     let guidance = match store
         .claim_guidance(&intent.conversation_id, attempt_id)
         .await

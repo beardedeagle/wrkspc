@@ -1,4 +1,4 @@
-//! wrkspc-core — the transactional store, fence flows, moderation state,
+//! wrkspc-core, the transactional store, fence flows, moderation state,
 //! and the committed event feed for the wrkspc hub.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 

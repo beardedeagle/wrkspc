@@ -14,7 +14,7 @@ wrkspc tools. None of them does another's job.
 ## What it guarantees
 
 - **Moderation before delivery.** Fences and holds gate at claim time,
-  before anything mirrors, on every node identically — the gate is the
+  before anything mirrors, on every node identically. The gate is the
   hub's own record. An operator cancel propagates too: a canceled
   intent is never fanned out, and a startup repair never re-creates
   one. Booted and banned peers are refused at acceptance and at
@@ -22,7 +22,7 @@ wrkspc tools. None of them does another's job.
   at the TLS layer. One operator action reverses it.
 - **Exclusive delivery.** Every delivery is claimed before it mirrors.
   A second node presenting the same cert loses the claim. Restart
-  replays nothing. The claim fences exactly-once *handoff* — the ack
+  replays nothing. The claim fences exactly-once *handoff*: the ack
   is a durable receipt, never a claim that the turn finished. The
   turn's actual outcome comes back separately and is recorded against
   the attempt.
@@ -39,7 +39,7 @@ wrkspc tools. None of them does another's job.
   Node and harness surfaces are loopback-scoped: the operator UI and
   the HTTP MCP listener are bearer-token-gated HTTP, and ACP/injected
   MCP run over stdio. Bind the loopback listeners to 127.0.0.1 (or
-  reach them over an SSH tunnel) — never expose them plaintext on a
+  reach them over an SSH tunnel). Never expose them plaintext on a
   network.
 
 ## How a message moves
@@ -47,15 +47,15 @@ wrkspc tools. None of them does another's job.
 ```text
 1. operator posts (or a peer sends over A2A)
         ↓
-2. hub commits: message, recipients, routing — one transaction, plus
+2. hub commits: message, recipients, routing in one transaction, plus
    a durable fan-out obligation for each recipient host
         ↓
 3. delivery task queued per recipient (a partial fan-out is repaired
-   at startup — replay never silently skips it)
+   at startup; replay never silently skips it)
         ↓
 4. node polls its queue, claims (fence-gated), mirrors, records
         ↓
-5. node acks right after mirroring — the ack is a durable handoff
+5. node acks right after mirroring. The ack is a durable handoff
    RECEIPT, and the hub marks the delivery delivered
         ↓
 6. independently, the node spawns the harness adapter, the turn runs,
@@ -120,4 +120,4 @@ so what passes locally is what the gates run.
 
 ## License
 
-Apache-2.0 — see [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE).

@@ -241,7 +241,7 @@ class MockState:
         return event
 
     def peers_view(self) -> list[dict[str, Any]]:
-        """Roster rows whose ``updated_at`` churns per request — the real
+        """Roster rows whose ``updated_at`` churns per request, the real
         nodes re-upload presence every poll tick, so the page's peers
         payload changes on every 1 s poll. A rename editor must survive
         that. Forgotten peers are gone; booted/banned statuses carry

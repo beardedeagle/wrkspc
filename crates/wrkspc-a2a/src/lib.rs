@@ -1,4 +1,4 @@
-//! wrkspc-a2a — the agent-facing coordination surface.
+//! wrkspc-a2a, the agent-facing coordination surface.
 //!
 //! The hub runs this in-process as the coordination surface. It serves
 //! the v1.0 agent card, a `TaskStore` impl over the wrkspc store, and
@@ -9,7 +9,7 @@
 //! recorded as `submitted` with a status message (a continuation keeps
 //! its existing non-terminal state), and execution state is driven by
 //! the dispatcher. A completed *turn* is never claimed as task success
-//! (D-3 predicate).
+//! (the task's own error predicate).
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod executor;

@@ -2,7 +2,7 @@
 
 The operator API is the hub's management surface: conversations,
 moderation, and inspection. `POST /api/login` is the one exception to
-the token rule — it exchanges the bearer token (pasted from the login
+the token rule, it exchanges the bearer token (pasted from the login
 card) for the HttpOnly session cookie; every other route requires the
 operator bearer token or that cookie; a cookie-authenticated unsafe
 request must also carry the `X-Wrkspc-Request: 1` guard header (the
@@ -26,7 +26,7 @@ it); the node UI reads and follows the rooms the hub owns.
 | `GET /api/conversations/{id}/events` | The committed event feed, cursor-resumable |
 | `GET /api/peers` | Enrolled peers and their presence |
 | `PATCH /api/peers/{id}` | Boot (or restore) a peer; `status: "banned"` also revokes its certificate serial |
-| `DELETE /api/peers/{id}` | Forget a peer — any peer (history and revocations survive; removing an enrolled peer from the roster does not revoke its certificate) |
+| `DELETE /api/peers/{id}` | Forget a peer, any peer (history and revocations survive; removing an enrolled peer from the roster does not revoke its certificate) |
 | `GET /api/conversations/{id}/fences` | The conversation's active fences |
 | `POST /api/conversations/{id}/fences` | Apply a fence (pause, hold, block) |
 | `DELETE /api/fences/{fence_id}` | Clear a fence |
@@ -41,15 +41,15 @@ it); the node UI reads and follows the rooms the hub owns.
 | `GET /api/health` | Liveness; answers 401 without a token (any HTTP response proves the process serves) |
 
 The route families mirror the moderation and delivery state machines
-documented under [Architecture](../architecture/hub-and-node.md) — the API
+documented under [Architecture](../architecture/hub-and-node.md), the API
 is a window onto the same committed records the feed carries.
 
 Post-message recipient resolution: an explicit `recipients` list is
 validated against conversation membership and bounded by the room's
-recipient cap — chosen at creation between 1 and the system ceiling
+recipient cap, chosen at creation between 1 and the system ceiling
 (16384), defaulting to 128; an absent
 field addresses every non-operator member; an explicit empty list is
-authoritative — the operator surface resolves `@mentions` in the
+authoritative, the operator surface resolves `@mentions` in the
 content itself and submits them as the explicit list, so an empty list
 with no mentions addresses nobody, a mention that matches more than
 one member is refused rather than guessed, and the store never infers

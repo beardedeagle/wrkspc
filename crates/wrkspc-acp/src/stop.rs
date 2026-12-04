@@ -4,8 +4,8 @@
 //! 1.9.1, `StopReason`): `EndTurn`, `MaxTokens`, `MaxTurnRequests`,
 //! `Refusal`, `Cancelled`. The mapping mirrors HLD Appendix A:
 //! `EndTurn` → completed, `Cancelled` → cancelled, everything else → failed
-//! with the reason recorded. Note that a completed *turn* is not proof of
-//! task success — the D-3 success predicate is a separate check the
+//! with the reason recorded. A completed *turn* is not proof of
+//! task success; the success predicate is a separate check the
 //! dispatcher applies.
 
 use agent_client_protocol::v1::schema::StopReason;
@@ -13,7 +13,7 @@ use wrkspc_core::AttemptState;
 
 /// Maps an ACP stop reason to the wrkspc attempt state it implies.
 ///
-/// * `reason` — the stop reason from the `session/prompt` response.
+/// * `reason`: the stop reason from the `session/prompt` response.
 ///
 /// # Returns
 ///
@@ -28,7 +28,7 @@ pub fn stop_reason_to_attempt_state(reason: &StopReason) -> AttemptState {
             AttemptState::Failed
         }
         // StopReason is non-exhaustive: a future reason is treated
-        // conservatively — a turn that did not end with EndTurn is never
+        // conservatively, a turn that did not end with EndTurn is never
         // Completed.
         _ => AttemptState::Failed,
     }
@@ -37,7 +37,7 @@ pub fn stop_reason_to_attempt_state(reason: &StopReason) -> AttemptState {
 /// Returns the DB literal for a stop reason (the attempt `stop_reason`
 /// column), so outcome provenance is preserved on every terminal state.
 ///
-/// * `reason` — the stop reason from the `session/prompt` response.
+/// * `reason`: the stop reason from the `session/prompt` response.
 pub fn stop_reason_str(reason: &StopReason) -> &'static str {
     match reason {
         StopReason::EndTurn => "end_turn",

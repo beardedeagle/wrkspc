@@ -2,25 +2,25 @@
 
 Every stable release (`vX.Y.Z` tag) produces:
 
-- **Platform binaries** — `wrkspc-<platform>.tar.gz` for macOS (arm64
+- **Platform binaries** : `wrkspc-<platform>.tar.gz` for macOS (arm64
   and x86_64), Linux x86_64 (gnu and musl), and Linux arm64; Windows
   x86_64 and arm64 ship as `wrkspc-<platform>.zip`. Every archive holds
   the single `wrkspc` binary plus the project license.
-- **`SHA256SUMS`** — one file covering every tarball in the release.
-- **Sigstore attestations** — every tarball and the checksums file carry
+- **`SHA256SUMS`** : one file covering every tarball in the release.
+- **Sigstore attestations** : every tarball and the checksums file carry
   an attestation over their digest, issued to the release workflow's
   ambient OIDC identity. Keyless: no long-lived signing key exists
   anywhere.
-- **A container image** — `ghcr.io/beardedeagle/wrkspc-hub:<version>`,
+- **A container image** : `ghcr.io/beardedeagle/wrkspc-hub:<version>`,
   signed keyless with cosign over the same ambient GitHub OIDC identity.
-- **SBOMs** — every published image carries SBOM attestations under the
+- **SBOMs** : every published image carries SBOM attestations under the
   same keyless identity: a CycloneDX and an SPDX document per platform
   child manifest (the distroless runtime packages plus the wrkspc
   binary, scanned with `SYFT_FILE_METADATA_SELECTION=all`) and
   crate-level CycloneDX and SPDX documents generated from `Cargo.lock`
   over the manifest-list digest (custom predicate types under
   `https://wrkspc.dev/sbom/…`).
-- **Release SBOMs** — the crate-level CycloneDX and SPDX documents also
+- **Release SBOMs** : the crate-level CycloneDX and SPDX documents also
   ship as attested release assets alongside the tarballs, covering the
   Rust dependency inventory of the cut itself.
 
@@ -79,7 +79,7 @@ done
 
 `just sbom` regenerates the documents locally into `output/sbom/` (the
 crate-level pair always; image-level documents when
-`SBOM_IMAGE=<image-ref>` is set — note the daemon-backed scan catalogues
+`SBOM_IMAGE=<image-ref>` is set, note the daemon-backed scan catalogues
 one platform, the publish path scans every child); the tools are
 sha256-pinned like the house OSV scanner.
 

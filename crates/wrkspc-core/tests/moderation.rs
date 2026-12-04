@@ -249,7 +249,7 @@ async fn guidance_claims_are_atomic_and_releasable() {
         .unwrap();
 
     // Shared openers take no OS lock (WAL lets a second reader in
-    // while the store holds the dispatcher lock) — two real pools, two
+    // while the store holds the dispatcher lock), two real pools, two
     // real connections, one database.
     let s1 = wrkspc_core::Store::open_shared(&db, "claim-a")
         .await
@@ -492,7 +492,7 @@ async fn gated_attempt_returns_to_the_queue_and_is_reclaimable() {
         events.iter().map(|e| &e.kind).collect::<Vec<_>>()
     );
 
-    // The delivery is genuinely reclaimable — a new attempt forms.
+    // The delivery is genuinely reclaimable, a new attempt forms.
     let second_attempt = store.claim_intent(&message_id, "agent").await.unwrap();
     assert_ne!(
         second_attempt, attempt_id,
@@ -531,7 +531,7 @@ async fn gate_attempt_refuses_an_attempt_that_left_the_claim_window() {
     ));
 }
 
-/// A hold committed AFTER enumeration still stops the claim —
+/// A hold committed AFTER enumeration still stops the claim,
 /// the claim is the moderation linearization point, not the
 /// enumeration.
 #[tokio::test]
@@ -571,7 +571,7 @@ async fn held_delivery_blocks_the_claim_after_enumeration() {
     );
 }
 
-/// An exact peer id wins over a colliding alias — once a client
+/// An exact peer id wins over a colliding alias, once a client
 /// resolves a reference to a canonical id, re-resolving must never
 /// route it to a DIFFERENT peer that carries that string as its alias.
 #[tokio::test]
@@ -591,7 +591,7 @@ async fn resolve_peer_ref_prefers_the_canonical_id_over_a_colliding_alias() {
         .await
         .unwrap();
 
-    // The reference "codex" is the peer codex — the displayed target
+    // The reference "codex" is the peer codex, the displayed target
     // and the committed recipient stay identical.
     assert_eq!(
         store.resolve_peer_ref("codex").await.unwrap().as_deref(),
@@ -614,7 +614,7 @@ async fn resolve_peer_ref_prefers_the_canonical_id_over_a_colliding_alias() {
 }
 
 ///  (store side): the delivery-report guidance ack is scoped
-/// to the validated conversation — a client-supplied guidance id from
+/// to the validated conversation, a client-supplied guidance id from
 /// another conversation is ignored without being modified, and the
 /// conversation's own rows clear their claimed attempt.
 #[tokio::test]
@@ -671,7 +671,7 @@ async fn guidance_ack_is_scoped_to_the_validated_conversation() {
 }
 
 /// Guidance added AFTER a delivery task was queued still
-/// rides the envelope — the queue read (the node's poll) refreshes the
+/// rides the envelope, the queue read (the node's poll) refreshes the
 /// guidance snapshot of unclaimed, non-terminal deliveries, and the
 /// claim freezes it.
 #[tokio::test]
@@ -759,7 +759,7 @@ async fn queued_deliveries_refresh_pending_guidance_at_the_poll_boundary() {
         .await
         .unwrap();
 
-    // The node's poll read refreshes the envelope — the guidance rides.
+    // The node's poll read refreshes the envelope, the guidance rides.
     let (rows, _) = store
         .task_list(Some("node-work-mac"), None, None, None, 10)
         .await

@@ -2,7 +2,7 @@
 //!
 //! Every state-changing operation runs inside a single SQLite transaction so
 //! acceptance, intent creation, and event emission commit or roll back
-//! together — the readiness fence from HLD Appendix A. Terminal attempt
+//! together, the readiness fence from HLD Appendix A. Terminal attempt
 //! states are immutable except idempotent re-emission of the same state.
 
 use crate::error::{Result, StoreError};
@@ -100,13 +100,13 @@ impl Store {
     /// WAL allows one writer; concurrent writers busy-wait via the
     /// connection's `busy_timeout`, and contention beyond it surfaces as
     /// `database is locked`. Retrying with backoff is sqlite's sanctioned
-    /// handling — observed transient holds have silently wedged dispatcher
+    /// handling, observed transient holds have silently wedged dispatcher
     /// turns. A genuine long-held lock still fails (and surfaces visibly)
     /// after the retry budget.
     ///
-    /// * `op` — the operation to run; must be safe to re-run (all store
+    /// * `op`: the operation to run; must be safe to re-run (all store
     ///   writes here are idempotent or single-attempt).
-    /// * `label` — the operation name, for retry logs.
+    /// * `label`: the operation name, for retry logs.
     pub(crate) async fn retry_on_busy<T, F, Fut>(mut op: F, label: &str) -> Result<T>
     where
         F: FnMut() -> Fut,
@@ -121,7 +121,7 @@ impl Store {
                         // Every SQLITE_BUSY primary-5 form retries the
                         // same way: BUSY (5), BUSY_RECOVERY (261),
                         // BUSY_SNAPSHOT (517), and BUSY_TIMEOUT (773)
-                        // — the snapshot and recovery variants are the
+                        //, the snapshot and recovery variants are the
                         // WAL reader's contention forms and must not
                         // leak to callers as hard errors.
                         Some("5" | "261" | "517" | "773")

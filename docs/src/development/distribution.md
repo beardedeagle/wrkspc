@@ -11,21 +11,21 @@ the registry until the versioned-release work lands.
 
 ## Channels
 
-- **Checkout build** — `cargo build --release --locked` from a clone
+- **Checkout build** : `cargo build --release --locked` from a clone
   gives zero Gatekeeper friction on macOS.
-- **GitHub release artifacts** — per-platform archives with
+- **GitHub release artifacts** : per-platform archives with
   `SHA256SUMS` and Sigstore attestations over every digest (keyless,
   issued to the release workflow's OIDC identity). Built in CI from
   the full `just quality` gate and the release profile (thin LTO);
   Linux targets cross-build with cargo-zigbuild. The GitHub Release
   and the container image both publish only after the operator's
   approval on the protected `release-signing` environment.
-- **Container image** — the hub role ships as a hardened distroless
+- **Container image** : the hub role ships as a hardened distroless
   image, published to GHCR as
   `ghcr.io/<owner>/wrkspc-hub` (`vX.Y.Z` + `latest`, multi-arch
   `linux/amd64`/`linux/arm64`, cosign keyless-signed), after the
   operator's approval. The image is
-  assembled from the same release binaries as the archives — no
+  assembled from the same release binaries as the archives, no
   recompilation in CI. Verify an image signature with:
 
   ```console
@@ -48,13 +48,13 @@ The image publish leg generates and attaches four software bills of
 materials per release, all keyless-cosign-attested over the same OIDC
 identity as the image signature:
 
-- **Crate-level BOMs** — one CycloneDX 1.6 and one SPDX 2.3 document
+- **Crate-level BOMs** : one CycloneDX 1.6 and one SPDX 2.3 document
   generated from the workspace `Cargo.lock` with the pinned
   `cargo-sbom`, attached to the multi-arch manifest-list digest under
   the project predicate types
   `https://wrkspc.dev/sbom/cargo-cyclonedx-1.6` and
   `https://wrkspc.dev/sbom/cargo-spdx-2.3`.
-- **Image-level BOMs** — one CycloneDX and one SPDX document per
+- **Image-level BOMs** : one CycloneDX and one SPDX document per
   platform child (`linux/amd64`, `linux/arm64`), generated with the
   pinned syft and attached to that child's digest under the standard
   `cyclonedx` and `spdxjson` predicate types. The scans run per child

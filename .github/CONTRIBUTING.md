@@ -10,7 +10,7 @@ project's [Apache-2.0 license](../LICENSE) (inbound = outbound).
 ## Ground rules
 
 - **The Justfile is the single source of truth.** Git hooks (lefthook)
-  and CI are thin callers of `just` recipes — a new gate or CI step is
+  and CI are thin callers of `just` recipes, a new gate or CI step is
   a `just` recipe first. Don't add a check to CI that isn't one.
 - **The bar is enforced, not aspirational.** Formatting is checked,
   clippy runs with `-D warnings`, the dependency policy is denied by
@@ -44,19 +44,19 @@ just --list          # see every available recipe
 
 ## The development loop
 
-- `just quality` — the full battery: format check, the three clippy
+- `just quality` : the full battery: format check, the three clippy
   profiles (dev, release, linux target), tests, builder-path audit,
   dependency policy, advisory audit, OSV scan.
-- `just ci-rust` — the CI battery (what every push runs).
-- `just docs` — build the book with the embedded rustdoc API
+- `just ci-rust` : the CI battery (what every push runs).
+- `just docs` : build the book with the embedded rustdoc API
   reference; `just lint-md` lints every markdown file.
 
-Run `just quality` before you push — it is a superset of what CI runs.
+Run `just quality` before you push, it is a superset of what CI runs.
 
 ## Submitting a change
 
 1. Branch off `main` (`git switch -c fix/short-description`).
-2. Make the change together with its tests. Keep the diff focused —
+2. Make the change together with its tests. Keep the diff focused,
    one logical change per pull request.
 3. Run `just quality` and make sure it is green.
 4. Write a clear commit message: an imperative subject and a body that
@@ -66,7 +66,7 @@ Run `just quality` before you push — it is a superset of what CI runs.
 
 Main is ruleset-protected: required checks (ci-rust, Build book,
 zizmor, CodeQL, analyze) plus a code-owner review must pass before
-merge. Do not push directly to main — the ruleset refuses it.
+merge. Do not push directly to main, the ruleset refuses it.
 
 ## Reporting bugs and requesting features
 

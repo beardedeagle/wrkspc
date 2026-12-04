@@ -7,7 +7,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-/// `GET /api/peers` — the roster view: hub-authoritative, node-mirrored.
+/// `GET /api/peers`: the roster view: hub-authoritative, node-mirrored.
 pub(crate) async fn list_peers(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<wrkspc_core::RosterEntry>>, (StatusCode, Json<Value>)> {
@@ -39,7 +39,7 @@ where
     Ok(Some(inner))
 }
 
-/// `PATCH /api/peers/{id}` — the operator's cohort controls: rename
+/// `PATCH /api/peers/{id}`: the operator's cohort controls: rename
 /// (alias), boot, ban, or restore a peer.
 ///
 /// # Errors
@@ -60,7 +60,7 @@ pub(crate) async fn patch_peer(
     }
     // VALIDATE EVERYTHING BEFORE ANY WRITE: a bad status must
     // never leave a partial alias mutation committed, and a missing
-    // target is 404 — never a 200 with no effect.
+    // target is 404, never a 200 with no effect.
     let status = match body.status.as_deref() {
         Some(status) => Some(wrkspc_core::PeerStatus::parse(status).ok_or_else(|| {
             (
@@ -146,7 +146,7 @@ pub(crate) async fn patch_peer(
         }
         // The live deny set mirrors the durable state after EVERY
         // status change: bans add the peer's serial, restores remove
-        // only that peer's revocation reason — a shared host
+        // only that peer's revocation reason, a shared host
         // certificate stays denied while any peer remains banned, and
         // the set can never diverge from the store. The
         // `--revoke-list` floor is preserved: store re-syncs add to
@@ -184,7 +184,7 @@ pub(crate) async fn patch_peer(
     // row, and an enrolled peer whose first presence report has not
     // arrived yet still has no roster row. The response therefore
     // reflects the roster entry when it exists and the durable peer id
-    // otherwise — never a bare 200 with a null body.
+    // otherwise, never a bare 200 with a null body.
     let entry = state.store.roster_entry(&id).await.map_err(store_error)?;
     let body = match entry {
         Some(entry) => serde_json::to_value(&entry).unwrap_or_else(|_| json!({})),
@@ -193,7 +193,7 @@ pub(crate) async fn patch_peer(
     Ok(Json(body))
 }
 
-/// `DELETE /api/peers/{id}` — forget a peer: the cohort entry
+/// `DELETE /api/peers/{id}`: forget a peer: the cohort entry
 /// disappears (roster row deleted) while message history, the audit
 /// trail, and certificate revocations are preserved. Forgotten peers
 /// are refused re-enrolment until explicitly restored.
@@ -239,7 +239,7 @@ pub(crate) async fn forget_peer(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /api/moderation` — the cohort moderation audit log, newest
+/// `GET /api/moderation`: the cohort moderation audit log, newest
 /// first. `limit` caps the rows (default 200, max 1000).
 pub(crate) async fn moderation_log(
     State(state): State<AppState>,

@@ -112,7 +112,7 @@ fn no_final_newline_round_trips_exactly() {
 }
 
 /// CU-03: an orphaned START marker must never be "completed" by a
-/// later install deleting user text — it is refused outright.
+/// later install deleting user text, it is refused outright.
 #[test]
 fn orphan_start_marker_is_refused_not_repaired() {
     let content = format!("# Notes\n\nkeep me\n\n{SECTION_START}\nstale body\n");
@@ -147,7 +147,7 @@ fn reversed_markers_are_refused() {
     assert!(without_section(&content).is_err());
 }
 
-/// CU-03: marker TEXT inside prose is not a delimiter — install
+/// CU-03: marker TEXT inside prose is not a delimiter, install
 /// appends one section and uninstall removes only it.
 #[test]
 fn marker_text_in_prose_is_not_a_delimiter() {
@@ -300,7 +300,7 @@ fn select_install_targets_honors_harness_and_all_flags() {
 
 /// CU-11: unset, empty, and relative HOME values are refused by the
 /// pure validation core; a valid absolute (even nonexistent) root
-/// passes — the supported synthetic-home case.
+/// passes, the supported synthetic-home case.
 #[test]
 fn home_validation_rejects_unset_empty_and_relative() {
     assert!(
@@ -340,7 +340,7 @@ fn appended_content_keeps_its_separator_after_uninstall() {
 }
 
 /// A suffix that already begins with a newline (blank lines after the
-/// block) needs no extra separator — the surviving newlines stay exact.
+/// block) needs no extra separator, the surviving newlines stay exact.
 #[test]
 fn blank_line_suffix_needs_no_extra_separator() {
     let (installed, _) = with_section("existing instructions", "wrkspc pointer").unwrap();

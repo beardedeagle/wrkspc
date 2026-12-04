@@ -6,7 +6,7 @@ use wrkspc_cli::{Cli, Command, HubCommand, NodeCommand};
 fn main() {
     if let Err(error) = run() {
         // Display, not Debug: multi-line messages (e.g. the `--node`
-        // disambiguation list) must print their real newlines — Debug
+        // disambiguation list) must print their real newlines, Debug
         // would escape them into one quoted line.
         eprintln!("Error: {error}");
         std::process::exit(1);

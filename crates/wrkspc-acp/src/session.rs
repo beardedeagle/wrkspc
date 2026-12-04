@@ -1,10 +1,10 @@
 //! The session handle: a tokio task owning one ACP connection and
-//! serializing all session operations over it (D-9: direct tasks +
-//! `SessionHandle`).
+//! serializing all session operations over it (direct tokio tasks plus
+//! the `SessionHandle`).
 //!
 //! Commands flow in over an mpsc channel; `session/update` notifications
 //! flow out as [`SessionEvent`]s. Prompts are serialized because the loop
-//! awaits each prompt response before servicing the next command — the
+//! awaits each prompt response before servicing the next command, the
 //! HLD's "serialize executable delivery per ACP session". Cancellation is
 //! the `session/cancel` notification; confirmation arrives as the in-flight
 //! prompt's response with `StopReason::Cancelled` (HLD round-2 fix H2).
@@ -65,7 +65,7 @@ pub struct SessionHandle {
     cmd_tx: mpsc::Sender<Command>,
     ev_rx: tokio::sync::broadcast::Receiver<SessionEvent>,
     /// The transport task's terminal state: `None` while running,
-    /// `Some(reason)` once the connection has ended — the registry
+    /// `Some(reason)` once the connection has ended, the registry
     /// evicts dead cached sessions on this signal.
     closed: tokio::sync::watch::Receiver<Option<String>>,
 }
@@ -83,7 +83,7 @@ impl Clone for SessionHandle {
 impl SessionHandle {
     /// Spawns the session task on `transport`.
     ///
-    /// * `transport` — the ACP transport (stdio today, HTTP later).
+    /// * `transport`: the ACP transport (stdio today, HTTP later).
     ///
     /// # Returns
     ///
@@ -150,13 +150,13 @@ impl SessionHandle {
     }
 
     /// Creates a new session with the given working directory and MCP
-    /// server injection (ACP `session/new` `mcpServers` — the harness
+    /// server injection (ACP `session/new` `mcpServers`, the harness
     /// sees the wrkspc tools from its first turn).
     ///
-    /// * `cwd` — the session's working directory; relative paths are
+    /// * `cwd`: the session's working directory; relative paths are
     ///   resolved against the client process cwd before the request is
     ///   sent (the ACP contract requires an absolute path).
-    /// * `mcp_servers` — the MCP servers to inject (stdio today; HTTP when
+    /// * `mcp_servers`: the MCP servers to inject (stdio today; HTTP when
     ///   the harness advertises `mcp_capabilities.http`).
     ///
     /// # Errors
@@ -190,8 +190,8 @@ impl SessionHandle {
 
     /// Sends a prompt and waits for the turn's stop reason.
     ///
-    /// * `session_id` — the target session.
-    /// * `blocks` — the prompt content blocks.
+    /// * `session_id`: the target session.
+    /// * `blocks`: the prompt content blocks.
     ///
     /// # Errors
     ///
@@ -220,12 +220,12 @@ impl SessionHandle {
     /// Sets a session configuration option to a string value id (ACP
     /// `session/set_config_option`).
     ///
-    /// The antigravity binding uses `config_id = "model"` for D-4b's
+    /// The antigravity binding uses `config_id = "model"` for the
     /// mandatory per-session model pinning.
     ///
-    /// * `session_id` — the target session.
-    /// * `config_id` — the option's config id (e.g. `"model"`).
-    /// * `value` — the option's value id.
+    /// * `session_id`: the target session.
+    /// * `config_id`: the option's config id (e.g. `"model"`).
+    /// * `value`: the option's value id.
     ///
     /// # Errors
     ///
@@ -249,9 +249,9 @@ impl SessionHandle {
     /// Sets a session configuration option to a typed value (ACP
     /// `session/set_config_option`).
     ///
-    /// * `session_id` — the target session.
-    /// * `config_id` — the option's config id.
-    /// * `value` — the typed option value; [`SessionConfigOptionValue::Boolean`]
+    /// * `session_id`: the target session.
+    /// * `config_id`: the option's config id.
+    /// * `value`: the typed option value; [`SessionConfigOptionValue::Boolean`]
     ///   reaches boolean options that the string form cannot express.
     ///
     /// # Errors
@@ -281,7 +281,7 @@ impl SessionHandle {
 
     /// Requests cancellation of the session's in-flight turn.
     ///
-    /// This is the `session/cancel` notification — it has no response.
+    /// This is the `session/cancel` notification, it has no response.
     /// Confirmation arrives as the in-flight prompt's response with
     /// `StopReason::Cancelled`; its absence (disconnect before turn end)
     /// leaves the attempt unknown.
@@ -335,7 +335,7 @@ async fn round_trip<T>(
 /// One serialized unit of work on the connection. Prompts, session
 /// creation, and config updates share the single in-flight slot: the
 /// loop never awaits an adapter future inline, so Shutdown and Cancel
-/// stay serviceable even while an adapter stalls mid-request — a hung
+/// stay serviceable even while an adapter stalls mid-request, a hung
 /// session/new or session/set_config_option must not wedge teardown
 /// the way a hung prompt previously could not.
 enum Unit {
@@ -364,14 +364,14 @@ async fn run_session_loop(
     // Initialize once, before serving any session command. A refused
     // initialize FAILS THE CONNECTION: the loop returns the error, the
     // transport task tears the child down, and closed() carries the
-    // reason — a half-alive session that answers NotRunning forever
+    // reason, a half-alive session that answers NotRunning forever
     // would look connected to the registry and never be evicted.
     //
     // A HUNG adapter (one that never answers the handshake) must not
     // park the loop on it: the initialize races the command channel,
     // so shutdown is serviced while the handshake is pending. A
     // command arriving before the handshake completes is queued and
-    // replayed after it — initialize still precedes every command.
+    // replayed after it, initialize still precedes every command.
     let mut pre_handshake: Vec<Command> = Vec::new();
     {
         let initialize = connection
@@ -430,7 +430,7 @@ async fn run_session_loop(
 
     loop {
         tokio::select! {
-            // The SDK resolves incoming_closed on clean EOF — the
+            // The SDK resolves incoming_closed on clean EOF, the
             // adapter child exiting closes its stdout even when no
             // request is in flight. Observing it here is the SDK's
             // documented pattern for main_fn in connect_with mode;
@@ -609,7 +609,7 @@ fn submit_unit(
     } else {
         // Fast path: the slot is free. A caller that dropped its
         // oneshot between enqueueing the command and this dispatch
-        // must not have the request sent — a sent bid with no waiter
+        // must not have the request sent, a sent bid with no waiter
         // would duplicate on timeout-retry.
         if unit_abandoned(&unit) {
             return;

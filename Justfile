@@ -126,7 +126,7 @@ _jq:
         linux/x86_64) archive="jq-1.7.1/jq-linux64"
                 expected="5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5" ;;
         *)
-            echo "test-osv: no pinned jq for $os/$arch — install jq and retry" >&2
+            echo "test-osv: no pinned jq for $os/$arch, install jq and retry" >&2
             exit 1
             ;;
     esac
@@ -166,7 +166,7 @@ lint-md:
     npx --yes markdownlint-cli2@0.23.2 "**/*.md"
 
 # -----------------------------------------------------------------------------
-# Docs (mdBook) — docs/README.md conventions
+# Docs (mdBook), docs/README.md conventions
 # -----------------------------------------------------------------------------
 
 # Build the book. CHANGELOG.md and deploy/README.md are copied into
@@ -179,7 +179,7 @@ docs:
     #!/usr/bin/env bash
     set -euo pipefail
     # The copied pages and the staged rustdoc tree are cleaned up on
-    # EVERY exit — a failed build must not leave untracked copies
+    # EVERY exit, a failed build must not leave untracked copies
     # behind. The committed placeholder at docs/src/rustdoc is
     # restored verbatim so the tree ends exactly as it began.
     trap 'rm -rf docs/src/rustdoc; mkdir -p docs/src/rustdoc/wrkspc_core; printf "# Rust API Reference\\n\\nGenerated API documentation is embedded here at build time.\\n" > docs/src/rustdoc/wrkspc_core/index.html; rm -f docs/src/changelog.md docs/src/hub-container-deployment.md' EXIT
@@ -312,7 +312,7 @@ no-user-paths:
     fi
 
 # =============================================================================
-# Build Matrix — cross-platform builds with varying optimization levels
+# Build Matrix, cross-platform builds with varying optimization levels
 # =============================================================================
 #
 # Optimization Levels:
@@ -326,7 +326,7 @@ no-user-paths:
 #   linux      - x86_64-unknown-linux-gnu (docker-lab), via cargo-zigbuild
 #   linux-arm  - aarch64-unknown-linux-gnu (ARM64 Linux), via cargo-zigbuild
 #
-# The Linux targets build with cargo-zigbuild (zig 0.16) — the proven
+# The Linux targets build with cargo-zigbuild (zig 0.16), the proven
 # wrkspc cross-build path; no rustup std for the build itself is needed.
 #
 # Usage:
@@ -420,7 +420,7 @@ build-matrix level target="native":
     fi
 
 # =============================================================================
-# Node deploy (macOS) — see deploy/node.md
+# Node deploy (macOS), see deploy/node.md
 # =============================================================================
 
 # Deploy target/release/wrkspc to a supervised macOS node (wrkspc-node.app
@@ -478,7 +478,7 @@ deploy-node $host="":
             pkill -f '[w]rkspc node run' || true
         fi
         # Readiness is a NODE-specific handshake: the old pid must
-        # be gone AND a NEW process must OWN the UI listener — an
+        # be gone AND a NEW process must OWN the UI listener, an
         # unrelated process (a hub, another node) serving the port must
         # never certify this deploy. lsof names the listener owner; the
         # node's default UI port is 8081 and this machine's nodes bind
@@ -518,11 +518,11 @@ deploy-node $host="":
     fi
 
 # =============================================================================
-# Release packaging — GitHub release tarballs (.github/workflows/release.yml)
+# Release packaging. GitHub release tarballs (.github/workflows/release.yml)
 # =============================================================================
 
-# On Windows, non-shebang recipes run through PowerShell — never Git
-# Bash — so the MSVC environment arrives intact and MSYS can neither
+# On Windows, non-shebang recipes run through PowerShell, never Git
+# Bash, so the MSVC environment arrives intact and MSYS can neither
 # shadow link.exe with its coreutils `link` nor convert LIB/INCLUDE to
 # POSIX paths. (just 1.51 writes shebang scripts to extension-less
 # temp files, which pwsh -File refuses; windows-shell avoids that
@@ -531,7 +531,7 @@ deploy-node $host="":
 set windows-shell := ["pwsh", "-NoLogo", "-NoProfile", "-Command"]
 
 # Package one platform's release binary in dist/ with a per-artifact
-# sha256. Two OS variants carry the same recipe name — just selects by
+# sha256. Two OS variants carry the same recipe name, just selects by
 # host. [unix] covers macOS (native) and Linux (cargo-zigbuild cross);
 # [windows] runs under PowerShell and ships .zip via Compress-Archive.
 [unix]
@@ -542,7 +542,7 @@ release-tarball target="native":
     mkdir -p dist
     # Resolve Cargo's effective target directory instead of assuming
     # target/: CARGO_TARGET_DIR or [build] target-dir can redirect
-    # builds, and packaging must follow the build, not guess — a
+    # builds, and packaging must follow the build, not guess, a
     # stale default dir would otherwise package an old binary.
     target_dir="$(cargo +{{ toolchain }} metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)"
     case "$TARGET" in
@@ -573,7 +573,7 @@ release-tarball target="native":
     echo "dist/wrkspc-${name}.tar.gz"
 
 # Windows packaging (x86_64 and arm64 MSVC). The real script lives in
-# scripts/release-tarball.ps1 and runs as one pwsh process — just 1.51
+# scripts/release-tarball.ps1 and runs as one pwsh process, just 1.51
 # (the CI pin) executes each non-shebang recipe line in a fresh shell,
 # so a multi-line body would lose state between lines. This one-line
 # invocation keeps everything intact: no shebang, no Git Bash, no MSYS.
@@ -608,9 +608,9 @@ release-sign:
 # Create (or attach to) the GitHub release for a version. The version
 # comes from a maintainer-pushed tag or a workflow_dispatch input, both
 # write-access-only. Both values arrive as POSITIONAL arguments and are
-# shape-checked before any use — nothing is interpolated into the
+# shape-checked before any use, nothing is interpolated into the
 # script text ahead of validation. The SHA is the exact commit the
-# packaged binaries were built from — the release is anchored to IT,
+# packaged binaries were built from, the release is anchored to IT,
 # never to the default branch's head: a dispatch that raced new
 # commits must not tag them.
 release-publish:
@@ -620,7 +620,7 @@ release-publish:
     # RELEASE_SHA) instead of declared parameters: just interpolates
     # declared parameters into this script's text before it runs, so
     # crafted input could execute here. Environment values are literal
-    # data — the validation below sees exactly what the caller passed.
+    # data, the validation below sees exactly what the caller passed.
     VERSION="${RELEASE_VERSION:?release-publish: RELEASE_VERSION is required}"
     SHA="${RELEASE_SHA:?release-publish: RELEASE_SHA is required}"
     [[ "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
@@ -639,7 +639,7 @@ release-publish:
         exit 1
     }
     if gh release view "$VERSION" >/dev/null 2>&1; then
-        # Attach to the existing release — but only when its tag points
+        # Attach to the existing release, but only when its tag points
         # at the very commit these binaries were built from.
         existing=$(git rev-parse "refs/tags/$VERSION^{}" 2>/dev/null || echo "")
         if [[ -z "$existing" ]]; then
@@ -657,7 +657,7 @@ release-publish:
 
 # Publish the wrkspc-hub image to GHCR (the release pipeline's
 # container leg). The version rides the RELEASE_VERSION environment
-# variable — declared parameters are interpolated into the script text
+# variable, declared parameters are interpolated into the script text
 # before it runs, so environment variables keep caller input literal.
 # Expects the linux tarballs in dist/ and the Actions GITHUB_* env vars.
 release-image:
@@ -666,7 +666,7 @@ release-image:
     .github/scripts/publish-image.sh "${RELEASE_VERSION:?release-image: RELEASE_VERSION is required}"
 
 # =============================================================================
-# OSV Scanner (pinned) — used by the `osv` gate
+# OSV Scanner (pinned), used by the `osv` gate
 # =============================================================================
 
 # Installs the pinned osv-scanner release binary (platform + sha256
@@ -706,12 +706,12 @@ _osv-scanner:
     "$dir/osv-scanner" --version
 
 # =============================================================================
-# SBOM tooling (pinned) — syft (image-level) and cargo-sbom (crate-level)
+# SBOM tooling (pinned), syft (image-level) and cargo-sbom (crate-level)
 # =============================================================================
 
 # Installs the pinned syft and cargo-sbom release binaries (sha256
 # verified) under output/tools via the shared
-# .github/scripts/sbom-tools.sh — the single source for versions, pins,
+# .github/scripts/sbom-tools.sh, the single source for versions, pins,
 # and URLs, shared with the CI image leg. A no-op for tools already
 # present.
 [private]
@@ -728,7 +728,7 @@ _sbom-tools:
 # selection only catalogs package-owned files, so the run pins
 # SYFT_FILE_METADATA_SELECTION=all to keep the wrkspc binary itself in
 # the BOM. Note: a daemon-backed scan of a multi-arch index catalogues
-# ONE platform — the publish leg scans every child separately.
+# ONE platform, the publish leg scans every child separately.
 sbom: _sbom-tools
     #!/usr/bin/env bash
     set -euo pipefail

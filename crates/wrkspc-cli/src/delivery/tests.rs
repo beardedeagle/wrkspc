@@ -164,7 +164,7 @@ async fn owning_host_ack_marks_the_delivery_received_not_completed() {
     assert_eq!(status, axum::http::StatusCode::OK);
 
     // The ack is a RECEIPT: the delivery is marked delivered
-    // hub-side (mailbox handoff) but the task is WORKING — it must
+    // hub-side (mailbox handoff) but the task is WORKING, it must
     // never read completed before an attempt outcome is reported.
     let task = store.task_get(&task_id).await.unwrap().unwrap();
     assert!(!task.terminal, "an ack must not complete the task");
@@ -463,7 +463,7 @@ async fn outcome_report_validation() {
 }
 
 /// A terminal report mirrors the outcome onto the sender's
-/// accepted task — the envelope's origin IS that task's id — so a
+/// accepted task (the envelope's origin IS that task's id) so a
 /// subscribing sender sees the transition the delivery-report leg
 /// produced.
 #[tokio::test]

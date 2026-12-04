@@ -1,6 +1,6 @@
 # Harnesses
 
-A harness is the agent host on a machine — Codex, Antigravity, Pi,
+A harness is the agent host on a machine. Codex, Antigravity, Pi,
 Claude Code, Qwen, Kimi, MiniMax.
 wrkspc never links against a harness; it spawns the harness's ACP
 adapter as a child process and drives the session over stdio. That is
@@ -8,10 +8,10 @@ the whole integration surface.
 
 ## Registered harnesses
 
-`wrkspc skill install` targets the whole open agent-skills registry —
+`wrkspc skill install` targets the whole open agent-skills registry,
 about 75 harnesses with a machine-level skills directory, detected by
-their config paths. Only the pointer cohort — `codex`, `claude-code`,
-and `gemini-cli` — also gets the standing-instructions pointer section
+their config paths. Only the pointer cohort, `codex`, `claude-code`,
+and `gemini-cli`, also gets the standing-instructions pointer section
 (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`); installing a skill into a
 harness is not the same as binding a session to it. The bindable
 cohort:
@@ -24,7 +24,7 @@ cohort:
 | `pi` | `pi-acp` | ACP adapter for the Pi coding agent |
 | `qwen-code` | `qwen --acp` | Qwen Code's native ACP mode (v0.27+); the binding command is `qwen --acp` |
 | `kimi-code-cli` | `kimi acp` | Kimi Code CLI's ACP server over stdio; the binding command is `kimi acp` |
-| `minimax-code` | `mcode acp` | MiniMax Code's ACP server; the binding command is `mcode acp`, and the binding's `cwd` must be a real project — session/new resolves a session project from it |
+| `minimax-code` | `mcode acp` | MiniMax Code's ACP server; the binding command is `mcode acp`, and the binding's `cwd` must be a real project, session/new resolves a session project from it |
 
 Unknown harnesses still work: anything with an ACP-capable command
 binds the same way. The registry entry only controls what `skill
@@ -37,7 +37,7 @@ install` knows how to set up.
    `command`.
 3. The adapter initializes the session; wrkspc streams the prompt in
    and the turn's chunks out.
-4. The node acks when the delivery mirrors — the hub marks the
+4. The node acks when the delivery mirrors, the hub marks the
    delivery delivered as a handoff receipt.
 5. When the turn ends, the node reports the attempt's terminal
    outcome separately; the receipt never stands in for it.

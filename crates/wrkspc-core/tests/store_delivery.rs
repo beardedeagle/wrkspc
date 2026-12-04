@@ -88,7 +88,7 @@ async fn host_assignments_are_append_only_with_transactional_projection() {
         Some("node-a")
     );
 
-    // ensure_peer_on_host is immutable for existing peers — a silent
+    // ensure_peer_on_host is immutable for existing peers, a silent
     // re-enrolment never rewrites the host.
     store
         .ensure_peer_on_host("codex", "codex", "harness", "node-b")
@@ -150,7 +150,7 @@ async fn local_cutover_is_a_reassignment_event_and_idempotent() {
         store.peer_host("codex").await.unwrap().as_deref(),
         Some("node-test-1")
     );
-    // The local assignment stays as history — the peer WAS on the local
+    // The local assignment stays as history, the peer WAS on the local
     // host.
     let assignments = store.peer_assignments("codex").await.unwrap();
     assert_eq!(assignments.len(), 2);
@@ -478,7 +478,7 @@ async fn seeded_hub_delivery(label: &str) -> (Store, String, String, String) {
 /// The claim is the hub's moderation linearization point: a pause
 /// fence, a held delivery, or an ejected recipient each block the
 /// delivery claim in its own transaction, and the claim succeeds once
-/// the gate clears — nothing can mirror before it.
+/// the gate clears, nothing can mirror before it.
 #[tokio::test]
 async fn fence_hold_and_ejection_block_the_delivery_claim() {
     // A pause fence set before the claim blocks it; clearing the fence
@@ -783,7 +783,7 @@ async fn fanout_and_repair_skip_canceled_intents() {
 /// local-execution-to-hub-task mapping the mirror wrote (the processed
 /// marker row, keyed by the hub task id with the hub envelope in its
 /// payload). The hub task id is never recomputed from the local
-/// message id — the mirror allocates a fresh local `messages.id`, so a
+/// message id, the mirror allocates a fresh local `messages.id`, so a
 /// recomputed id differs from the hub's and every outcome would be
 /// silently dropped.
 #[tokio::test]
@@ -857,7 +857,7 @@ async fn hub_pending_outcomes_joins_the_mirrored_hub_task_mapping() {
             other => panic!("expected fresh acceptance, got {other:?}"),
         })
         .unwrap();
-    // The hub's delivery-task id derives from the HUB message id — it
+    // The hub's delivery-task id derives from the HUB message id, it
     // must differ from anything recomputed from the local row.
     let hub_task_id = wrkspc_core::tasks::delivery_task_id("hub-msg-1", "codex");
     assert_ne!(
@@ -928,7 +928,7 @@ async fn hub_pending_outcomes_joins_the_mirrored_hub_task_mapping() {
         .unwrap();
 
     // A node-local message: same store, no mirrored task row. It
-    // targets a harness peer, so its attempt exists — but with no
+    // targets a harness peer, so its attempt exists, but with no
     // mirrored task it must never be reported. It claims BEFORE the
     // echo goes unknown: an unknown attempt quarantines its recipient.
     let local_id = store
@@ -984,8 +984,8 @@ async fn hub_pending_outcomes_joins_the_mirrored_hub_task_mapping() {
     let echo_attempt = store.claim_intent(&echoed_id, "agy").await.unwrap();
     store.mark_unknown(&echo_attempt, "crash").await.unwrap();
 
-    // Exactly the two mirrored deliveries report — with the ORIGINAL
-    // hub task ids — and the unknown outcome rides the outbox too.
+    // Exactly the two mirrored deliveries report, with the ORIGINAL
+    // hub task ids, and the unknown outcome rides the outbox too.
     let pending = store.hub_pending_outcomes().await.unwrap();
     assert_eq!(
         pending.len(),
@@ -1058,7 +1058,7 @@ async fn hub_pending_outcomes_joins_the_mirrored_hub_task_mapping() {
 }
 
 /// A same-instance re-claim (restart mid-delivery) must
-/// re-evaluate the CURRENT moderation gate — ownership idempotency
+/// re-evaluate the CURRENT moderation gate, ownership idempotency
 /// must never admit a delivery the operator held or fenced after the
 /// first claim.
 #[tokio::test]
@@ -1140,8 +1140,8 @@ async fn seeded_hub_delivery_conversation(store: &Store, task_id: &str) -> Strin
 }
 
 ///  (claim side): a delivery task whose committed message or
-/// recipient no longer exists — the room was deleted and a racing
-/// fan-out committed its task afterwards — must never be claimable.
+/// recipient no longer exists, the room was deleted and a racing
+/// fan-out committed its task afterwards, must never be claimable.
 #[tokio::test]
 async fn orphan_delivery_tasks_are_not_claimable() {
     let store = Store::open_in_memory("orphan-claim-test").await.unwrap();
@@ -1228,7 +1228,7 @@ async fn orphan_delivery_tasks_are_not_claimable() {
 }
 
 /// Cancellation racing the fan-out cannot produce
-/// executable work — the task insertion carries the canceled-intent
+/// executable work, the task insertion carries the canceled-intent
 /// fence in the same statement, and the claim gate rejects deliveries
 /// whose intent the operator canceled after the task already existed.
 #[tokio::test]
@@ -1373,7 +1373,7 @@ async fn cancellation_racing_fanout_and_claim_stays_unexecutable() {
 /// The startup fan-out repair recovers the sender's wire
 /// message identity (persisted as the hub acceptance key) and carries
 /// it as the envelope origin, so a co-hosted echo maps back onto the
-/// original local row — no duplicate message, no duplicate execution.
+/// original local row, no duplicate message, no duplicate execution.
 #[tokio::test]
 async fn repair_preserves_the_sender_wire_origin_identity() {
     // The hub: operator on the hub host, codex and agy co-hosted on
@@ -1475,7 +1475,7 @@ async fn repair_preserves_the_sender_wire_origin_identity() {
         0
     );
     // A later normal replay cannot replace the repaired blob (the
-    // deterministic INSERT OR IGNORE) — the origin survives verbatim.
+    // deterministic INSERT OR IGNORE), the origin survives verbatim.
     let _ = hub
         .queue_remote_deliveries(wrkspc_core::RemoteFanoutRequest {
             local_host: wrkspc_core::LOCAL_HOST_ID,
@@ -1498,7 +1498,7 @@ async fn repair_preserves_the_sender_wire_origin_identity() {
     );
 
     // The echo mirror (accept key = origin) replays the ORIGINAL local
-    // row — no second message, no second execution intent.
+    // row, no second message, no second execution intent.
     let replayed = match node
         .accept_message(
             &conversation,
@@ -1519,7 +1519,7 @@ async fn repair_preserves_the_sender_wire_origin_identity() {
     };
     assert_eq!(replayed, local_id, "the echo reuses the original local row");
     // The negative: mirroring under the hub-derived id (origin lost)
-    // mints a SECOND local message — exactly what the repair must not
+    // mints a SECOND local message, exactly what the repair must not
     // cause.
     let dup = match node
         .accept_message(
@@ -1580,7 +1580,7 @@ async fn repair_preserves_the_sender_wire_origin_identity() {
 }
 
 /// The unknown-attempt mirror is owned by the (task,
-/// host) tuple the reporting node presented — a conflicting re-report
+/// host) tuple the reporting node presented, a conflicting re-report
 /// is rejected without modifying the row, and only the owning tuple
 /// can consume it.
 #[tokio::test]
@@ -1662,7 +1662,7 @@ async fn unknown_mirror_rows_are_owned_by_task_and_host() {
 }
 
 /// A fresh-only claim distinguishes ownership: the first claim creates
-/// the attempt, a second (idempotent) probe reports it as owned — the
+/// the attempt, a second (idempotent) probe reports it as owned, the
 /// signal a stale supervised lookup needs so it can never quarantine an
 /// attempt another drive is executing.
 #[tokio::test]
@@ -2046,7 +2046,7 @@ async fn resolve_mentions_applies_the_operator_filters() {
 
 /// A guidance refresh after the guidance is delivered empties the
 /// envelope instead of replaying stale instructions, and does NOT bump
-/// `updated_at` — the task list paginates on an (updated_at, task_id)
+/// `updated_at`: the task list paginates on an (updated_at, task_id)
 /// keyset.
 #[tokio::test]
 async fn guidance_refresh_clears_delivered_guidance_without_bumping_updated_at() {
@@ -2127,7 +2127,7 @@ async fn guidance_refresh_clears_delivered_guidance_without_bumping_updated_at()
 }
 
 /// An unknown attempt's outcome is undetermined: the terminal-transition
-/// path must refuse it — only the operator's explicit reconciliation may
+/// path must refuse it, only the operator's explicit reconciliation may
 /// close it.
 #[tokio::test]
 async fn unknown_attempt_cannot_transition_to_terminal() {

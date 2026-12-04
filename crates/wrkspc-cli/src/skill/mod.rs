@@ -132,7 +132,7 @@ pub use selection::parse_selection;
 pub(crate) use selection::select_install_targets;
 
 /// Validates the installation root (CU-11): an unset, empty, or
-/// RELATIVE `$HOME` is refused before any detection or mutation — the
+/// RELATIVE `$HOME` is refused before any detection or mutation, the
 /// installer must never silently redirect harness dotfiles into the
 /// working directory. A nonexistent HOME is deliberately allowed: it
 /// is the supported synthetic root for tests and scratch installs.
@@ -153,7 +153,7 @@ pub(crate) fn validated_home_from(
     }
     if !home.is_absolute() {
         return Err(format!(
-            "HOME ({}) is not an absolute path — refusing to install into the working directory",
+            "HOME ({}) is not an absolute path: refusing to install into the working directory",
             home.display()
         )
         .into());
@@ -181,7 +181,7 @@ pub async fn run_skill(args: crate::SkillCommand) -> Result<(), Box<dyn std::err
                             // `wrkspc skill status` lists every detected
                             // harness WITH its id, so this recovery path
                             // actually shows valid ids (CU-13).
-                            format!("unknown harness `{name}` — run `wrkspc skill status` for the valid ids")
+                            format!("unknown harness `{name}`: run `wrkspc skill status` for the valid ids")
                         })
                     })
                     .collect::<Result<Vec<_>, _>>()
@@ -260,7 +260,7 @@ fn refuse_partial_shared_uninstall(
             .collect();
         if !sharers.is_empty() {
             return Err(format!(
-                "the skill copy at {} is shared by other harnesses ({}) — pass them together with --harness to remove the shared copy deliberately",
+                "the skill copy at {} is shared by other harnesses ({}): pass them together with --harness to remove the shared copy deliberately",
                 path.display(),
                 sharers.join(", ")
             )

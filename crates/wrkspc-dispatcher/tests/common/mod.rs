@@ -46,12 +46,12 @@ struct FakeInner {
 pub enum Mode {
     Respond(StopReason),
     BlockUntilCancel,
-    /// Blocks until `FakeDriver::release_all()` — lets a test hold two
+    /// Blocks until `FakeDriver::release_all()`, lets a test hold two
     /// turns in flight at once and prove CONCURRENT dispatch (not
     /// merely distinct session ids).
     BlockUntilReleased,
     /// Returns the stop reason first and emits the turn's chunk AFTER
-    /// a short delay — the real-stdio ordering (response before the
+    /// a short delay, the real-stdio ordering (response before the
     /// trailing update), which the dispatcher must not silently drop.
     RespondThenChunk(StopReason),
 }
@@ -77,7 +77,7 @@ impl FakeDriver {
     }
 
     /// The largest number of prompts this driver had outstanding at
-    /// once — the per-session serialization proof.
+    /// once, the per-session serialization proof.
     pub fn max_overlap(&self) -> usize {
         self.inner
             .max_in_flight
@@ -149,7 +149,7 @@ impl SessionDriver for FakeDriver {
                     }
                     Mode::RespondThenChunk(reason) => {
                         // The terminal response goes first; the trailing
-                        // chunk follows on its own task — the real-stdio
+                        // chunk follows on its own task, the real-stdio
                         // ordering.
                         let events_tx = inner.events_tx.clone();
                         let sid = session_id.clone();

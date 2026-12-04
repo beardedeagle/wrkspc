@@ -26,7 +26,7 @@ impl Store {
     ) -> Result<()> {
         let now = Utc::now().to_rfc3339();
         // IMMEDIATE: the reconcile is a read-modify-write over attempts
-        // and intents — the snapshot must not be promotable under a
+        // and intents, the snapshot must not be promotable under a
         // concurrent writer (deferred reads surface SQLITE_BUSY_SNAPSHOT
         // on the write upgrade).
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;

@@ -121,7 +121,7 @@ async fn roster_mirror_replaces_fully() {
             "no peers row, no enrolment stamp"
         );
     }
-    // A smaller mirror fully replaces — nothing lingers.
+    // A smaller mirror fully replaces, nothing lingers.
     store.replace_roster(&entries[..1]).await.unwrap();
     let roster = store.roster().await.unwrap();
     assert_eq!(roster.len(), 1);

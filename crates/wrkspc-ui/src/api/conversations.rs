@@ -53,7 +53,7 @@ pub(crate) struct RenameConversationBody {
 
 /// Renames a conversation, or clears its name.
 ///
-/// The name is never a key and never has to be unique — two rooms may share one,
+/// The name is never a key and never has to be unique, two rooms may share one,
 /// and the id is what everything else joins on. The hub owns the value and
 /// mirrors it to nodes. `body.name` carries the new name, or null to clear it.
 ///
@@ -189,7 +189,7 @@ pub(crate) async fn conversation_fences(
 }
 
 /// The `POST /api/conversations` body: the members to enrol in the new
-/// conversation. Every member must already be an enrolled peer — the
+/// conversation. Every member must already be an enrolled peer, the
 /// route never placeholder-enrols at the hub host (a placeholder host
 /// binding would make the real node's first presence read as a hostile
 /// cross-host claim).
@@ -203,7 +203,7 @@ pub(crate) struct CreateConversationBody {
     max_recipients: Option<u32>,
 }
 
-/// `POST /api/conversations` — creates the hub conversation (the
+/// `POST /api/conversations`: creates the hub conversation (the
 /// loop's first move). Hub-only: the node role returns 404.
 pub(crate) async fn create_conversation(
     State(state): State<AppState>,
@@ -284,7 +284,7 @@ pub(crate) async fn create_conversation(
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
 
-/// `DELETE /api/conversations/{id}` — removes the room and everything scoped
+/// `DELETE /api/conversations/{id}`: removes the room and everything scoped
 /// to it. Works on whichever role the operator is driving: the hub deletes the
 /// authoritative copy, a node deletes its mirror.
 ///

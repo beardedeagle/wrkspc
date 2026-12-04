@@ -77,13 +77,13 @@ wildcard_dependencies = "deny"
 # Shipping artifacts must not leak builder paths (no /Users/... or
 # /home/... in panic locations, error chains, or debug sections).
 # The remapping lives in the Justfile's exported RUSTFLAGS (and the
-# Dockerfile's ENV for container builds) — cargo's `trim-paths`
+# Dockerfile's ENV for container builds), cargo's `trim-paths`
 # profile option is still unstable on the pinned
 # toolchain); strip drops the debug sections entirely. Enforced by
 # the `no-user-paths` gate recipe.
 [profile.release]
 # Thin LTO pairs with the default 16 codegen units: parallel codegen
 # with cross-crate optimization. CPU-targeting flags deliberately stay
-# out of CI-built artifacts — runners' CPUs are not users' CPUs.
+# out of CI-built artifacts, runners' CPUs are not users' CPUs.
 lto = "thin"
 strip = true

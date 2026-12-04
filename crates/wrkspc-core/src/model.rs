@@ -116,7 +116,7 @@ impl AttemptState {
 /// Carried typed end-to-end: the API boundary parses the
 /// operator's decision into this enum exactly once, the queue and the
 /// poll wire carry the enum, and the DB stores only its canonical
-/// literal — garbage never reaches the reconciliation queue.
+/// literal, garbage never reaches the reconciliation queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Reconciliation {
     /// The attempt is closed as failed and the intent returns to `queued`,
@@ -177,7 +177,7 @@ impl FenceKind {
 
     /// Parses a DB literal back into a fence kind.
     ///
-    /// * `literal` — the kind literal (`pause`/`hold`/`block`).
+    /// * `literal`: the kind literal (`pause`/`hold`/`block`).
     ///
     /// # Returns
     ///

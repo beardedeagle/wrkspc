@@ -303,7 +303,7 @@ async fn optional_client_auth_serves_cert_less_connections_unstamped() {
     let hub = format!("https://{addr}/jsonrpc");
 
     // Without a cert the handshake completes and the surface serves the
-    // request — unstamped, so the hub's own stamp gate would 403 it;
+    // request, unstamped, so the hub's own stamp gate would 403 it;
     // here the bare surface proves the transport seam only.
     let client = tls_client(&hub, &pki, None);
     let task_id = send_ping(&client).await;
@@ -436,7 +436,7 @@ async fn serial_hex_matches_revoke_record_format() {
     );
 }
 
-// ── strip-then-stamp header contract (H-1) ───────────────────────────────
+// strip-then-stamp header contract
 
 /// Echoes the identity headers the handler observes: `peer=<value>,
 /// serial=<value>` (empty for absent headers).
@@ -462,8 +462,8 @@ fn raw_client(pki: &TestPki, identity: Option<&[u8]>) -> reqwest::Client {
     builder.build().unwrap()
 }
 
-/// H-1 (wire): a request carrying forged `x-wrkspc-peer` /
-/// `x-wrkspc-serial` headers never hands them to the handler — the
+/// On the wire: a request carrying forged `x-wrkspc-peer` /
+/// `x-wrkspc-serial` headers never hands them to the handler, the
 /// transport strips what the client sent and re-stamps the
 /// certificate-derived identity and serial.
 #[tokio::test]
@@ -510,7 +510,7 @@ async fn forged_identity_headers_are_replaced_by_certificate_derived_values() {
     drop(shutdown_rx);
 }
 
-/// An Unstamped verdict carries NEITHER identity header — even when a
+/// An Unstamped verdict carries NEITHER identity header, even when a
 /// CA-issued certificate was presented (the policy declined to stamp
 /// it) and the client asserted forged headers.
 #[tokio::test]

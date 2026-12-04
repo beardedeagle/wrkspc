@@ -1,7 +1,8 @@
-//! Hub delivery-ack control surface (D-6 A2 contract, fence-ack leg).
+//! Hub delivery-ack control surface (the fence-ack leg of the delivery
+//! contract).
 //!
-//! A2A v1.0 gives the CLIENT no task-update method — tasks progress via
-//! the agent's own updates — so the node's acknowledgment of a durably
+//! A2A v1.0 gives the CLIENT no task-update method, tasks progress via
+//! the agent's own updates, so the node's acknowledgment of a durably
 //! recorded delivery rides this small hub-local route instead. It is
 //! reachable only over the mTLS-stamped connection, and the ack is
 //! accepted only from the host that OWNS the delivery queue: the same
@@ -60,7 +61,7 @@ pub(crate) struct DeliveryReport {
     #[serde(rename = "attemptId")]
     attempt_id: String,
     /// The terminal state: `completed`, `failed`, `canceled`, or
-    /// `unknown` (a node-side outcome that could not be determined —
+    /// `unknown` (a node-side outcome that could not be determined,
     /// mirrored on the hub for operator reconciliation, never a task
     /// transition).
     state: String,

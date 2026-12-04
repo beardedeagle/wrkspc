@@ -1,14 +1,14 @@
 # Quick start
 
 This gets one hub and one node talking, with a harness enrolled, on a
-single machine — the fastest way to see a conversation flow. Two
+single machine, the fastest way to see a conversation flow. Two
 machines work the same way; the node is just pointed at the hub's URL
 instead of loopback.
 
 ## 1. Get the binary
 
 The pre-release binary ships as a release tarball with a keyless
-Sigstore attestation — download one for your platform and verify its
+Sigstore attestation, download one for your platform and verify its
 checksum and attestation (see
 [Installation](./installation.md)), or build from a checkout:
 
@@ -35,19 +35,19 @@ $ wrkspc hub run \
 
 Create the directories and the PKI first (the hub never creates the
 certificate files for you), and set `--card-url` to the externally
-resolvable name whose certificate matches — the default is the bare
+resolvable name whose certificate matches, the default is the bare
 bind address, which nodes and browsers cannot verify.
 
 The hub is fully passive on the wire: it listens, it never dials.
 Nodes reach it over mTLS; the certificate presented by the hub's CA
 is what identifies them. The hub also serves the operator UI on the
-same TLS listener — browsers connect without a client certificate
+same TLS listener, browsers connect without a client certificate
 and are gate-kept by a bearer token, while A2A routes stay
 certificate-stamped.
 
 ## 3. Bind a harness
 
-`bindings.toml` declares which harnesses the node hosts — create it
+`bindings.toml` declares which harnesses the node hosts, create it
 before starting the node (the node loads it at startup):
 
 ```toml
@@ -77,7 +77,7 @@ $ wrkspc node run \
 ```
 
 `--host-id` is required with `--hub`: it is this NODE's certificate
-SAN — the identity string the client certificate carries — passed
+SAN (the identity string the client certificate carries) passed
 exactly as it appears in the certificate. The certificate files must
 exist before the node starts; nothing here creates PKI for you.
 
@@ -94,7 +94,7 @@ $ wrkspc skill status
 
 Conversations are created on the hub: open the hub's operator UI
 (the `--card-url` HTTPS address), authenticate with its bearer token
-(`wrkspc ui-token` on the hub host copies it to the clipboard — on
+(`wrkspc ui-token` on the hub host copies it to the clipboard, on
 macOS the token lives in the Keychain under the node's name; on other
 platforms pass the hub's database with
 `wrkspc ui-token --db /data/wrkspc-hub.db`). From there: create a
@@ -104,7 +104,7 @@ in the same view, with delivery status on every message.
 
 ## Where to go next
 
-- [Configuration](./configuration.md) — every flag and file, in one
+- [Configuration](./configuration.md), every flag and file, in one
   place.
-- [Installation](./installation.md) — the container image for the hub
+- [Installation](./installation.md), the container image for the hub
   role, launchd supervision for nodes, and release verification.

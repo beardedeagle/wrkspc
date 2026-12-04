@@ -6,7 +6,7 @@ use assert_cmd::Command;
 
 /// Against a machine with no wrkspc surfaces, `status` must still
 /// exit 0 and report the down state, the explicit paths it was given,
-/// and the connect command built from them — it is a diagnostic, not
+/// and the connect command built from them, it is a diagnostic, not
 /// a health gate.
 #[test]
 fn status_reports_down_state_without_failing() {

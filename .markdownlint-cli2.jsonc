@@ -13,7 +13,7 @@
     "MD040": { "allowed_languages": ["mermaid", "", "text", "json", "toml", "nix", "console", "ini", "sh", "bash"] },
     // SUMMARY.md uses multiple `#` section headers for mdBook navigation.
     "MD025": false,
-    // Table column style — reference docs use compact tables.
+    // Table column style, reference docs use compact tables.
     "MD060": false
   },
   "ignores": [
@@ -21,7 +21,7 @@
     "docs/book/",
     // Cargo output (rustdoc ships markdown licenses under target/doc/).
     "target/",
-    // Verbatim upstream Contributor Covenant text — canonical, unwrapped.
+    // Verbatim upstream Contributor Covenant text, canonical, unwrapped.
     ".github/CODE_OF_CONDUCT.md",
     // Generated at docs-build time from the root CHANGELOG.md.
     "docs/src/changelog.md",

@@ -30,7 +30,7 @@ pub(crate) fn pointer_section(entry: &HarnessEntry) -> String {
 }
 
 /// Byte offsets of every line whose trimmed content is exactly `marker`
-/// — marker text embedded in unrelated prose is never a delimiter.
+///, marker text embedded in unrelated prose is never a delimiter.
 fn marker_lines(content: &str, marker: &str) -> Vec<usize> {
     content
         .match_indices(marker)
@@ -50,7 +50,7 @@ fn marker_lines(content: &str, marker: &str) -> Vec<usize> {
 /// pair on whole lines (CU-03).
 ///
 /// Orphaned, duplicate, nested, or reversed markers are REFUSED
-/// before either file is modified — ambiguous user content is
+/// before either file is modified, ambiguous user content is
 /// preserved and the operator is told to pair or remove the markers
 /// by hand.
 ///
@@ -73,7 +73,7 @@ fn section_span(content: &str) -> Result<Option<(usize, usize)>, String> {
             let end_line_start = ends[0];
             if start > end_line_start {
                 return Err(
-                    "wrkspc markers are reversed (end before start) — pair or remove them manually before reinstalling"
+                    "wrkspc markers are reversed (end before start): pair or remove them manually before reinstalling"
                         .to_string(),
                 );
             }
@@ -84,7 +84,7 @@ fn section_span(content: &str) -> Result<Option<(usize, usize)>, String> {
             Ok(Some((start, end)))
         }
         _ => Err(
-            "orphaned, duplicate, or nested wrkspc markers — pair or remove them manually before reinstalling"
+            "orphaned, duplicate, or nested wrkspc markers: pair or remove them manually before reinstalling"
                 .to_string(),
         ),
     }
@@ -152,7 +152,7 @@ pub(crate) fn without_section(content: &str) -> Result<(String, bool), String> {
     }
     let mut removed = content.to_string();
     removed.replace_range(head..end, "");
-    // The span consumed the END line's trailing newline — when content
+    // The span consumed the END line's trailing newline, when content
     // follows the block (the user appended instructions later), that
     // newline was the ONLY separator between the prefix and the
     // appended text. Restore exactly one so an appended heading does

@@ -17,9 +17,9 @@
 //      rejection text, no page exceptions.
 //   S2 stale 401 vs fresh login: a boot request carrying an old stored
 //      credential is held, the operator logs in with the valid one, and
-//      the held 401 then arrives — the accepted login must survive.
+//      the held 401 then arrives, the accepted login must survive.
 //   S2b same race, opposite order: the old 401 lands while the login
-//      verification is still in flight — the login must still complete.
+//      verification is still in flight, the login must still complete.
 //   S2c same-token re-login: a poll request carrying the CURRENT token
 //      is held, connectWith re-runs with the same value, and the held
 //      401 must not clear the newer generation.
@@ -31,7 +31,7 @@
 //   S3c stale stored credential: honest rejection, the stored
 //      credential is cleared, the operator is told to log in again.
 //   S4 startup failure after acceptance: verification succeeds, a later
-//      startup call fails with 500 — the credential survives, the error
+//      startup call fails with 500, the credential survives, the error
 //      says what failed (never "rejected"), and a retry succeeds.
 //   S4b invalid credential (control): a real 401 rejects and clears.
 //
@@ -541,7 +541,7 @@ const scenarios = [
     );
     await submitLogin(page, INVALID);
     await waitFor(
-      () => page.evaluate(`document.getElementById("login-error").textContent === "rejected — check the token"`),
+      () => page.evaluate(`document.getElementById("login-error").textContent === "rejected, check the token"`),
       STARTUP_TIMEOUT_MS,
       "the rejection message",
     );

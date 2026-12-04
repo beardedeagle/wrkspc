@@ -1,4 +1,4 @@
-//! `wrkspc healthcheck` — the container-healthcheck probe.
+//! `wrkspc healthcheck`: the container-healthcheck probe.
 //!
 //! Exits 0 when the running surface answers its health endpoint with the
 //! operator credential the surface expects, and nonzero otherwise. It

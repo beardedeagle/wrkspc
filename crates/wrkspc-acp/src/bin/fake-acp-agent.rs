@@ -77,7 +77,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .find(|pair| pair[0] == "--record")
         .map(|pair| pair[1].clone());
     // --die-on SUBSTRING: exit(1) without responding when a prompt
-    // contains SUBSTRING — a harness crash mid-turn, before any ACP
+    // contains SUBSTRING, a harness crash mid-turn, before any ACP
     // write (Appendix D check 4's pre-write point).
     let die_on = args
         .windows(2)
@@ -104,13 +104,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|pair| pair[1].clone());
     // --request-permission FILE: during every prompt, send a
     // `session/request_permission` request to the client and record the
-    // client's outcome (its JSON form) in FILE — the integration test's
+    // client's outcome (its JSON form) in FILE, the integration test's
     // proof that the client's permission policy ran.
     let permission_probe = args
         .windows(2)
         .find(|pair| pair[0] == "--request-permission")
         .map(|pair| pair[1].clone());
-    // --exit-after-ms MS: exit the process after MS idle milliseconds —
+    // --exit-after-ms MS: exit the process after MS idle milliseconds,
     // a real ACP adapter dying while its session is cached and idle.
     let exit_after_ms = args
         .windows(2)
@@ -247,7 +247,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                     // Permission-probe mode: ask the client for permission
                     // on every prompt and record whatever the client
-                    // answers. The response is awaited in a SUBTASK — the
+                    // answers. The response is awaited in a SUBTASK, the
                     // SDK's dispatch loop runs this handler, and awaiting a
                     // response here would deadlock the connection.
                     if let Some(path) = &permission_probe {

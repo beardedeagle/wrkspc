@@ -37,7 +37,7 @@ pub struct NodeRunArgs {
     pub hub: Option<String>,
     /// This node's host id (its certificate SAN); required with `--hub`.
     /// A blank value is rejected at parse time: an empty host id would
-    /// be assigned to the bindings and stick there — the team-mode
+    /// be assigned to the bindings and stick there, the team-mode
     /// cutover only rewrites the local marker host, so it would never
     /// run again for those peers.
     #[arg(long, requires = "hub", value_parser = parse_host_id)]
@@ -121,7 +121,7 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
 
     // One node per database: a second process would clear the running
     // node's readiness marker below and then fail at bind, leaving the
-    // healthy node unreadable. Take an exclusive pid lock first — a
+    // healthy node unreadable. Take an exclusive pid lock first, a
     // live owner refuses, a stale pid from a crashed run is replaced.
     // (The lock is released with the readiness marker at shutdown.)
     let db_lock = acquire_db_lock(&db)?;
@@ -168,7 +168,7 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
 
     // Team mode: the node's BINDING peers cut over from the local host
     // marker to the node's real host id (append-only host assignment;
-    // idempotent — the local assignment stays as history). The operator
+    // idempotent, the local assignment stays as history). The operator
     // is NOT a local peer: its host stays the hub's, or the node would
     // treat every hub-originated operator message as locally owned and
     // re-send it back to the hub forever. Runs before any mirroring so
@@ -204,7 +204,7 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
         db.clone(),
         shutdown_rx.clone(),
         // Team mode: the injected MCP surfaces mirror this so harness
-        // posts never create local execution intents — execution waits
+        // posts never create local execution intents, execution waits
         // for hub acceptance and the echoed delivery claim.
         args.hub.is_some(),
     ));
@@ -223,7 +223,7 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
     // identity; 0600 file elsewhere). The browser session survives node
     // restarts; the token never sits in plaintext on disk on macOS.
     // Retrieval: `wrkspc ui-token` (copies to the clipboard and clears
-    // it after 30s — only when it still holds the token).
+    // it after 30s, only when it still holds the token).
     let identity = node_identity(args.node_name.as_deref(), args.host_id.as_deref());
     let token =
         crate::secrets::resolve_ui_token(&identity, &db, args.ui_token_file.as_deref()).await?;
@@ -233,7 +233,7 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
 
     // The harness skill is how a harness-resident agent learns wrkspc is
     // available and how to use its tool surface. Missing it is not
-    // fatal, but it is worth a visible reminder before sessions start.
+    // fatal, but it gets a visible reminder before sessions start.
     if let Some(home) = std::env::var_os("HOME") {
         let home = std::path::PathBuf::from(home);
         for entry in crate::skill::detect(&home) {
@@ -360,7 +360,7 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
 
     // Readiness marker: integration tests (and operators) wait for this
     // file instead of parsing logs or polling the UI port. It carries no
-    // secret — the token lives in the platform store, never in a file on
+    // secret, the token lives in the platform store, never in a file on
     // macOS. A pre-planted symlink at the marker path must not redirect
     // the truncating write at an arbitrary file: it is refused, exactly
     // like the token-file policy (CU-02).
@@ -368,7 +368,7 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
     match std::fs::symlink_metadata(&ready_marker) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
             return Err(format!(
-                "readiness marker {ready_marker} is a symlink — refusing to write through it"
+                "readiness marker {ready_marker} is a symlink: refusing to write through it"
             )
             .into());
         }
@@ -382,7 +382,7 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
         .await
         .map_err(|e| format!("cannot write readiness marker: {e}"))?;
 
-    tracing::info!("wrkspc node running — ctrl-c to stop");
+    tracing::info!("wrkspc node running; ctrl-c to stop");
 
     tokio::signal::ctrl_c().await?;
     tracing::info!("shutdown requested");
@@ -441,7 +441,7 @@ fn acquire_db_lock(db: &std::path::Path) -> Result<std::path::PathBuf, Box<dyn s
                 match pid {
                     Some(pid) if pid > 0 && pid_alive(pid) => {
                         return Err(format!(
-                            "another node (pid {pid}) owns {} — refusing to start a second node on one database",
+                            "another node (pid {pid}) owns {}: refusing to start a second node on one database",
                             lock_path.display(),
                         )
                         .into());

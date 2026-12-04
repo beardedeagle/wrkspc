@@ -1,7 +1,7 @@
 //! The MCP bridge: a stdio MCP server for one enrolled peer, spawned by
 //! the harness's ACP adapter via the injected `session/new` config.
 //!
-//! Opens the node's database shared (no dispatcher lock — that role
+//! Opens the node's database shared (no dispatcher lock, that role
 //! belongs to the node) and serves the peer's scoped tools over stdio.
 
 use std::path::PathBuf;
@@ -16,7 +16,7 @@ pub struct McpBridgeArgs {
     #[arg(long)]
     pub peer: String,
     /// This node runs against a hub: posts mirror locally without
-    /// execution intents — execution waits for hub acceptance and the
+    /// execution intents, execution waits for hub acceptance and the
     /// echoed delivery claim.
     #[arg(long, default_value_t = false)]
     pub hub_connected: bool,

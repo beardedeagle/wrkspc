@@ -9,11 +9,11 @@ pub(crate) struct ParsedSend {
     pub(crate) content: String,
     pub(crate) execution_requested: bool,
     /// The explicit recipient list when the wire message carried a
-    /// non-null `recipients` array — including an EMPTY array. `None`
+    /// non-null `recipients` array, including an EMPTY array. `None`
     /// means the field was absent/null (mention inference is the
     /// caller's contract). The distinction is load-bearing: a node's
     /// outbound sync sends its committed recipient set verbatim, and a
-    /// committed-EMPTY set is authoritative — the hub must not
+    /// committed-EMPTY set is authoritative, the hub must not
     /// re-infer mentions for it.
     pub(crate) recipients: Option<Vec<String>>,
     /// A client-supplied task continuation reference (`taskId`). A
@@ -50,7 +50,7 @@ pub(crate) fn parse_send(parsed: &serde_json::Value) -> Result<Option<ParsedSend
         .and_then(|value| value.as_str())
         .ok_or("message metadata is missing the sender peerId")?
         .to_string();
-    // The surface contract is enforced at acceptance — a message
+    // The surface contract is enforced at acceptance, a message
     // with a non-text part, or a text part declaring a media type off
     // the contract list, is refused loudly. Silently dropping those
     // parts leaves the sender believing they arrived; a refusal tells
@@ -129,7 +129,7 @@ pub(crate) fn parse_send(parsed: &serde_json::Value) -> Result<Option<ParsedSend
 ///
 /// The TLS accept loop stamps the certificate's FIRST DNS SAN alone as
 /// `x-wrkspc-peer` (built by `wrkspc_a2a::host_identity` from the parsed
-/// SAN extension — never from CN text). The header value is therefore
+/// SAN extension, never from CN text). The header value is therefore
 /// already the authenticated host; this function only validates that it
 /// is non-empty.
 ///
@@ -168,7 +168,7 @@ mod tests {
         })
     }
 
-    /// The surface contract is enforced at acceptance — a
+    /// The surface contract is enforced at acceptance, a
     /// non-text part and an unlisted declared media type are refused,
     /// while the node's own sends (no declared type) stay accepted.
     #[test]
@@ -239,7 +239,7 @@ mod tests {
     /// An explicit EMPTY recipients array is distinct from an absent
     /// (or null) field: a node's outbound sync sends its committed
     /// recipient set verbatim, and a committed-empty list is
-    /// authoritative at the hub — the parse must keep the two states
+    /// authoritative at the hub, the parse must keep the two states
     /// apart so acceptance can route them differently.
     #[test]
     fn explicit_empty_recipients_are_distinct_from_absent() {

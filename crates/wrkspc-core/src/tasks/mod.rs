@@ -1,7 +1,7 @@
 //! Task persistence for the A2A `TaskStore` seam.
 //!
 //! wrkspc-core owns every SQL statement in this codebase; the rows carry
-//! a canonical A2A Task serialization — the stored blob IS the wire Task,
+//! a canonical A2A Task serialization, the stored blob IS the wire Task,
 //! with the wrkspc delivery envelope riding in `metadata.delivery`
 //! ([`DeliveryEnvelope`], the one schema the builder and every reader
 //! share). `state` is the caller's literal, `terminal` is a plain flag,
@@ -38,7 +38,7 @@ pub struct TaskRow {
 /// creates the pollable task; the node executes and reports).
 #[derive(Debug, Clone, Copy)]
 pub struct DeliveryTaskRequest<'a> {
-    /// The recipient peer's `host_id` — the queue context the node polls.
+    /// The recipient peer's `host_id`, the queue context the node polls.
     pub recipient_host: &'a str,
     /// The delivery's destination peer.
     pub recipient_peer: &'a str,
@@ -74,11 +74,11 @@ pub struct DeliveryTaskRequest<'a> {
 
 /// The wrkspc delivery envelope riding in `metadata.delivery` of the
 /// A2A task shell core writes: ONE schema for the builder and
-/// every reader — a typo is a compile error instead of a silent `None`
+/// every reader, a typo is a compile error instead of a silent `None`
 /// from string indexing.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DeliveryEnvelope {
-    /// The envelope discriminator — always `delivery`.
+    /// The envelope discriminator, always `delivery`.
     pub kind: String,
     /// The hub-committed message this delivery belongs to.
     pub message_id: String,
@@ -109,11 +109,11 @@ pub struct DeliveryEnvelope {
 }
 
 impl DeliveryEnvelope {
-    /// Builds the canonical A2A task shell for this envelope — the
+    /// Builds the canonical A2A task shell for this envelope, the
     /// stored blob the surface serves as the wire Task.
     ///
-    /// * `task_id` — the delivery task id.
-    /// * `context_id` — the recipient host's queue context.
+    /// * `task_id`: the delivery task id.
+    /// * `context_id`: the recipient host's queue context.
     pub fn to_task_json(&self, task_id: &str, context_id: &str) -> serde_json::Value {
         serde_json::json!({
             "id": task_id,
@@ -125,7 +125,7 @@ impl DeliveryEnvelope {
 
     /// Reads the envelope back out of a stored task blob.
     ///
-    /// * `task_json` — the stored blob.
+    /// * `task_json`: the stored blob.
     ///
     /// # Returns
     ///
@@ -173,8 +173,8 @@ pub(crate) fn task_row_from_sql(row: &sqlx::sqlite::SqliteRow) -> TaskRow {
 ///
 /// Fan-out is idempotent because the id is a function of the committed
 /// message and recipient: re-queueing the same pair re-creates the
-/// SAME row (never a duplicate), so a partially completed fan-out — or
-/// a crash between acceptance and queueing — is repairable by simply
+/// SAME row (never a duplicate), so a partially completed fan-out, or
+/// a crash between acceptance and queueing, is repairable by simply
 /// re-running the fan-out (the hub does this on every send replay and
 /// once at startup).
 pub fn delivery_task_id(message_id: &str, recipient_peer: &str) -> String {

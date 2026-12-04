@@ -9,7 +9,7 @@ The delivery contract makes double-execution a contract violation,
 not a hope: claims are fenced, acks are fenced by the claim, and a
 host can only ever present one identity. The failure you'd have to
 engineer to double-run is harder than the one you'd need to
-accidentally double-run — the fence is the point.
+accidentally double-run, the fence is the point.
 
 ## Conservative recovery
 
@@ -38,13 +38,13 @@ private key, so a panic cannot write a core image containing one.
 
 `unsafe_code` is `forbid` workspace-wide, and every crate opts into
 the workspace lint table. The single reviewed exception is
-wrkspc-cli's platform FFI — the macOS Keychain integration
+wrkspc-cli's platform FFI, the macOS Keychain integration
 (`secrets.rs`), one `geteuid` call (`util.rs`), and the core-dump guard
-(`harden.rs`) — which is unsafe
+(`harden.rs`), which is unsafe
 by nature, lives in clearly marked, cfg-gated functions, and is the
 only crate whose lint table deviates. The highest-risk modules
 (credential redaction, session stop semantics, task-state mapping)
-have local Miri coverage — it is a manual check, not an automated
-gate — and the release binary is checked to carry no builder paths.
+have local Miri coverage, it is a manual check, not an automated
+gate, and the release binary is checked to carry no builder paths.
 Dependencies are locked, denied by policy, audited, and scanned with
 a pinned OSV tool.

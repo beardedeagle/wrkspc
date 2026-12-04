@@ -56,7 +56,7 @@ standing-instructions pointer section; `status` compares installed
 copies against the shipped content. The MCP tool surface itself is
 registered by the node's per-harness wiring (ACP `session/new`
 injection, or the harness's own MCP config for HTTP-bound peers), not
-by the skill installer. Unknown harnesses still work — see
+by the skill installer. Unknown harnesses still work, see
 [Harnesses](../getting-started/harnesses.md).
 
 ## status
@@ -69,7 +69,7 @@ Read-only enrollment discovery: reports whether the node is running
 and where its database and bindings live, whether the hub is
 reachable, which peers are enrolled on this machine, and the exact
 `mcp-bridge` command that connects a harness session started outside
-wrkspc's control. Every path is optional — on macOS the launchd job's
+wrkspc's control. Every path is optional, on macOS the launchd job's
 own arguments resolve them, otherwise the launcher convention
 (`~/.local/share/wrkspc/node`) applies. Always exits 0: a stopped
 node is a reportable state, not a failure.

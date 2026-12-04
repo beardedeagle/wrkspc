@@ -27,9 +27,9 @@ pub struct BindingConfig {
     /// Shell-style command that spawns the ACP adapter
     /// (e.g. `npx -y @agentclientprotocol/codex-acp@2.1.1`).
     pub command: String,
-    /// Optional model pin (D-4b): applied via ACP
+    /// Optional model pin: applied via ACP
     /// `session/set_config_option` with `configId = "model"` right after
-    /// `session/new`. Adapters without the method reject the call — the
+    /// `session/new`. Adapters without the method reject the call, the
     /// binding must not carry a pin they cannot honor.
     #[serde(default)]
     pub model: Option<String>,
@@ -59,9 +59,9 @@ impl BindingsFile {
         let bindings: BindingsFile = toml::from_str(&text)?;
         // Validate before anything is wired: empty identifiers or
         // commands create junk rows that fail confusingly later, and a
-        // duplicate peer_id (case-insensitively — peer matching is
+        // duplicate peer_id (case-insensitively, peer matching is
         // case-insensitive across the hub surface) silently collapses
-        // in the registry's config map — both are operator mistakes
+        // in the registry's config map, both are operator mistakes
         // the file itself should refuse.
         let mut seen = std::collections::HashSet::new();
         for binding in &bindings.binding {

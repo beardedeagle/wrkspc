@@ -218,7 +218,7 @@ fn mtls_hub_requests_certs_and_route_gates_the_bare_client() {
     let cert_s = cert.to_str().unwrap().to_string();
     let key_s = key.to_str().unwrap().to_string();
 
-    // Phase 1: no deny-list — a cert-bearing client is served, and a
+    // Phase 1: no deny-list, a cert-bearing client is served, and a
     // bare client completes the handshake (client auth is requested,
     // not required) but is gated off the A2A routes by the stamp gate
     // while the browser UI stays reachable.
@@ -240,7 +240,7 @@ fn mtls_hub_requests_certs_and_route_gates_the_bare_client() {
         Ok(200),
         "a CA-issued client certificate must be served"
     );
-    // The TLS card declares the mTLS scheme (A2A v1.0 §4.5.6) — the
+    // The TLS card declares the mTLS scheme (A2A v1.0 §4.5.6), the
     // plaintext hub must not, and this hub must.
     let card_body = tls_card_body(&hub.addr, &ca, &client).expect("card body");
     assert!(
@@ -285,7 +285,7 @@ fn mtls_hub_requests_certs_and_route_gates_the_bare_client() {
 }
 
 /// The handshake-level deny gate must refuse a denied serial on EVERY
-/// fresh connection — an intermittent admission would let a revoked
+/// fresh connection, an intermittent admission would let a revoked
 /// certificate re-establish service, so the gate is hammered across
 /// many handshakes instead of sampled once.
 #[test]
@@ -326,13 +326,13 @@ fn denied_serial_is_dropped_on_every_handshake() {
 
 /// Revocation bites an ESTABLISHED connection: the deny gate is
 /// per-request, so banning a peer denies its NEXT request over
-/// the same pooled connection — not just fresh handshakes.
+/// the same pooled connection, not just fresh handshakes.
 #[test]
 fn revocation_denies_the_next_request_on_a_pooled_connection() {
     let pki_dir = scratch_dir("pki");
     // The serial is exercised implicitly: the final 403 proves the
     // deny gate matched THIS certificate's serial against the live
-    // revocation set — not merely the peer id.
+    // revocation set, not merely the peer id.
     let (ca, cert, key, client, _serial) = write_pki(&pki_dir);
     let ca_s = ca.to_str().unwrap().to_string();
     let cert_s = cert.to_str().unwrap().to_string();
@@ -418,7 +418,7 @@ fn revocation_denies_the_next_request_on_a_pooled_connection() {
     );
 
     // The NEXT request over the pooled connection is denied by the
-    // per-request gate — the serial {serial} is in the live deny set.
+    // per-request gate, the serial {serial} is in the live deny set.
     assert_eq!(
         client_http.get(&url).send().unwrap().status().as_u16(),
         403,
@@ -442,7 +442,7 @@ fn tls_forged_stamp(addr: &str, ca: &PathBuf, forged: &str) -> Result<u16, Strin
 }
 
 /// C-3: a client-supplied `x-wrkspc-peer` header never survives the
-/// accept loop — a cert-less connection carrying a forged stamp is
+/// accept loop, a cert-less connection carrying a forged stamp is
 /// refused on the A2A routes exactly like any bare client.
 #[test]
 fn forged_peer_stamp_is_cleared_for_certless_connections() {

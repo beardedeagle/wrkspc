@@ -304,7 +304,7 @@ fn uninstall_refuses_a_symlinked_skill_directory() {
 }
 
 /// The physical skill target two entries share (reconstructed from
-/// the public registry fields — the same formula the installer uses).
+/// the public registry fields, the same formula the installer uses).
 fn physical_target(home: &Path, entry: &wrkspc_cli::skill::HarnessEntry) -> std::path::PathBuf {
     home.join(entry.skills_dir).join("wrkspc").join("SKILL.md")
 }
@@ -387,7 +387,7 @@ fn pointer_failure_rolls_the_skill_copy_back() {
 
 /// When the pointer write fails, the user's instruction
 /// file keeps its original bytes. The parent is made read-only so the
-/// temporary sibling cannot be created — a truncate-in-place write
+/// temporary sibling cannot be created, a truncate-in-place write
 /// would have destroyed the existing file under the same failure; the
 /// atomic replace leaves it byte-for-byte intact (and rolls the skill
 /// copy back).
@@ -485,7 +485,7 @@ fn unreadable_pointer_aborts_uninstall_with_the_skill_intact() {
 /// A REFUSED install must not create anything outside
 /// home. With .claude symlinked to an external directory that lacks
 /// skills/wrkspc, the install is refused on the pre-create containment
-/// check — the external directory must not gain the missing
+/// check, the external directory must not gain the missing
 /// directories. Unix-only: the escape is built with a symlink.
 #[cfg(unix)]
 #[test]

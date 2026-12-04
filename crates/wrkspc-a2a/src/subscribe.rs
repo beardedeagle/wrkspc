@@ -52,8 +52,8 @@ impl std::fmt::Debug for WrkspcRequestHandler {
 impl WrkspcRequestHandler {
     /// Builds the handler over the SDK default.
     ///
-    /// * `inner` — the SDK's default handler (executor + task store).
-    /// * `store` — the transactional store the subscribe tail reads.
+    /// * `inner`: the SDK's default handler (executor + task store).
+    /// * `store`: the transactional store the subscribe tail reads.
     pub fn new(inner: DefaultRequestHandler, store: Store) -> Self {
         Self {
             inner: Arc::new(inner),
@@ -73,7 +73,7 @@ fn internal_error(error: wrkspc_core::StoreError) -> A2AError {
 /// Tails one task row: the snapshot first, then a status update per
 /// version change, ending with the final task when the row goes
 /// terminal. The stream owns its store handle, so a client disconnect
-/// simply drops it — no watcher registration to unwind.
+/// simply drops it, no watcher registration to unwind.
 fn tail_task(
     store: Store,
     task_id: String,
@@ -104,7 +104,7 @@ fn tail_task(
             return Some((Ok(StreamResponse::Task(task)), tail));
         }
         // Poll until the version moves: a change-less poll emits
-        // NOTHING — the subscriber hears only transitions.
+        // NOTHING, the subscriber hears only transitions.
         loop {
             tokio::time::sleep(TAIL_POLL).await;
             let row = match tail.store.task_get(&tail.task_id).await {

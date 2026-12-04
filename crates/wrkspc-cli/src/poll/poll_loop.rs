@@ -81,7 +81,7 @@ pub async fn run_poll_loop(
         // The hub pages the queue (50 tasks newest-first by default) and
         // keeps terminal rows, so a queue deeper than one page must be
         // walked or older pending deliveries stay unreachable forever.
-        // Walk until the hub stops returning a page token — but bound the
+        // Walk until the hub stops returning a page token, but bound the
         // walk: a hub that never returns an empty token (or a queue
         // deeper than sane) must not wedge this tick, starve the
         // outbound/presence/outcome legs, or grow the row buffer without
@@ -239,7 +239,7 @@ pub async fn run_poll_loop(
         // hub-originated deliveries ride a stamped `delivery-report`
         // back, so the hub's task learns execution outcomes instead of
         // reading completion from the ack. Retried until the hub
-        // confirms (or answers "unknown task" — then the report is
+        // confirms (or answers "unknown task", then the report is
         // dropped; there is no task to fold it into). A store read
         // failure is logged, never mistaken for an empty queue: the
         // operator must be able to tell a wedged outcome queue from a
@@ -255,7 +255,7 @@ pub async fn run_poll_loop(
             // Guidance consumed locally rides the report: the hub marks
             // its authoritative rows delivered (idempotent; unknown ids
             // are no-ops), closing the propagation loop. On a read
-            // failure the report still rides — without guidance acks it
+            // failure the report still rides, without guidance acks it
             // is retried next tick.
             let guidance_delivered =
                 match store.delivered_guidance_ids(&report.conversation_id).await {
@@ -285,7 +285,7 @@ pub async fn run_poll_loop(
             match response {
                 Ok(response) if response.status().is_success() => {}
                 // The hub has no task for this pair: a local message,
-                // or a repaired ledger — nothing to report against.
+                // or a repaired ledger, nothing to report against.
                 Ok(response) if response.status() == reqwest::StatusCode::NOT_FOUND => {}
                 // A conflicting terminal state: the hub already holds
                 // an outcome record; the report is satisfied.
@@ -320,8 +320,8 @@ pub async fn run_poll_loop(
         // the hub's mirrored unknown attempts apply to THIS store's
         // attempt rows; the resulting terminal state then reports back
         // through the outcome leg, which consumes the mirror. A failed
-        // fetch is logged — a stuck unknown-attempt queue must never be
-        // indistinguishable from an empty one — and retried next tick.
+        // fetch is logged, a stuck unknown-attempt queue must never be
+        // indistinguishable from an empty one, and retried next tick.
         match client
             .get(format!("{hub_url}/reconciliation-decisions"))
             .send()
@@ -336,7 +336,7 @@ pub async fn run_poll_loop(
                     }
                 };
                 for decision in decisions {
-                    // The decision is typed on the wire — the parse
+                    // The decision is typed on the wire, the parse
                     // happened once at the API boundary; an undecided
                     // mirror simply has no decision yet.
                     let Some(reconciliation) = decision.decision else {

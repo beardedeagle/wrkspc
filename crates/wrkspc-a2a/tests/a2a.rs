@@ -47,7 +47,7 @@ fn task(id: &str, context_id: &str, state: TaskState, status_text: Option<&str>)
     }
 }
 
-// ── TaskStore adapter ──────────────────────────────────────────────────────
+// ---- TaskStore adapter ----
 
 /// Adapter CRUD: `create` returns version 1 and `get`/`update` round-trip the row through the `TaskStore` seam.
 #[tokio::test]
@@ -158,7 +158,7 @@ async fn cancel_propagates_to_the_deliverys_execution_intent() {
     let adapter = crate::WrkspcTaskStore::new(store.clone());
     let canceled = adapter.begin_cancel(&task_id).await.expect("cancel");
     assert_eq!(canceled.status.state, TaskState::Canceled);
-    // The intent the envelope describes is actually canceled — the
+    // The intent the envelope describes is actually canceled, the
     // cancellation reached the work, not just the row.
     assert!(
         store
@@ -205,7 +205,7 @@ async fn adapter_begin_cancel_is_atomic_and_terminal_aware() {
     );
 }
 
-/// Cancel preserves the task record (H-13): the context, history,
+/// Cancel preserves the task record: the context, history,
 /// artifacts, and delivery metadata survive; only the status
 /// transitions. A cancel that replaced the blob with `{id, contextId:
 /// "", canceled}` would erase the delivery envelope the node needs.
@@ -316,7 +316,7 @@ async fn adapter_list_filters_and_paginates() {
     assert!(!all.next_page_token.is_empty(), "more pages exist");
     // Newest first, exactly: tasks were created t0→t3, so the
     // deterministic `updated_at DESC, task_id DESC` ordering returns
-    // t3→t0 — both keys agree with reverse creation order (no sleep
+    // t3→t0, both keys agree with reverse creation order (no sleep
     // stagger needed; a timestamp tie falls through to the task_id
     // tiebreak, which preserves the same order).
     let page_one_ids: Vec<&str> = all.tasks.iter().map(|t| t.id.as_str()).collect();
@@ -340,14 +340,14 @@ async fn adapter_list_filters_and_paginates() {
     let page_two_ids: Vec<&str> = page_two.tasks.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(page_two_ids, ["t1", "t0"], "page two is the oldest half");
     // Cursor correctness: the two pages are disjoint and their union
-    // covers every row exactly once — a duplicate-page cursor would
+    // covers every row exactly once, a duplicate-page cursor would
     // fail the disjointness check, a dropped row the union check.
     let mut seen = std::collections::HashSet::new();
     for id in page_one_ids.iter().chain(page_two_ids.iter()) {
         assert!(seen.insert(*id), "task {id} appears on both pages");
     }
     assert_eq!(seen.len(), 4, "every listed row appears exactly once");
-    // P11: `total_size` is the logical query total on EVERY page — the
+    // P11: `total_size` is the logical query total on EVERY page, the
     // keyset cursor must never shrink it to the remaining suffix.
     assert_eq!(all.total_size, 4, "page one reports the logical total");
     assert_eq!(page_two.total_size, 4, "page two reports the same total");
@@ -478,7 +478,7 @@ async fn list_honors_artifact_exclusion() {
     );
 }
 
-// ── Wire path ──────────────────────────────────────────────────────────────
+// ---- Wire path ----
 
 /// Spawns the surface on an ephemeral port and returns (addr, client).
 async fn wire_setup() -> (
@@ -735,7 +735,7 @@ async fn executor_continuation_preserves_the_stored_record() {
 }
 
 /// A continuation of a task awaiting approval (InputRequired) keeps
-/// that state — the acceptance leg must never reset a progressing task
+/// that state, the acceptance leg must never reset a progressing task
 /// to Submitted (the dispatcher's approval gate owns that state).
 #[tokio::test]
 async fn executor_continuation_preserves_input_required_state() {
@@ -767,7 +767,7 @@ async fn executor_continuation_preserves_input_required_state() {
     );
 }
 
-/// A continuation of a task in AuthRequired keeps that state — the
+/// A continuation of a task in AuthRequired keeps that state, the
 /// third collaboration state the acceptance leg preserves, never
 /// reset to Submitted.
 #[tokio::test]
@@ -840,12 +840,12 @@ async fn executor_cancel_errors_on_malformed_stored_payload() {
 
 /// A store-driven transition reaches a subscriber. The snapshot
 /// arrives first, then the version change, and the terminal state
-/// ends the stream — the exact path the delivery-report leg drives
+/// ends the stream, the exact path the delivery-report leg drives
 /// for a sender watching its accepted task.
 #[tokio::test]
 async fn subscribe_tails_store_transitions_to_terminal() {
     let (_addr, client, store, _shutdown) = wire_setup().await;
-    // Seed a non-terminal task row directly — the shape the acceptance
+    // Seed a non-terminal task row directly, the shape the acceptance
     // leg stores (context = the conversation, submitted).
     let task_id = "sender-task-1";
     let seeded = task(
@@ -919,7 +919,7 @@ async fn subscribe_tails_store_transitions_to_terminal() {
 }
 
 /// A message carrying a non-text part is refused loudly at execution
-/// instead of being silently accepted and never routed — the same
+/// instead of being silently accepted and never routed, the same
 /// surface contract the wire acceptance enforces.
 #[tokio::test]
 async fn executor_refuses_non_text_parts() {

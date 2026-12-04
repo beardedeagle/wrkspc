@@ -266,7 +266,7 @@ async fn pause_fence_blocks_dispatch_until_cleared() {
     });
 
     // Positive sweep point: the UNfenced peer's turn completes while
-    // the fence is up — the dispatcher is demonstrably sweeping, and
+    // the fence is up, the dispatcher is demonstrably sweeping, and
     // the fenced peer still must not prompt (a fixed sleep could pass
     // vacuously on a wedged dispatcher).
     codex_driver.wait_for_prompt().await;
@@ -358,7 +358,7 @@ async fn held_delivery_waits_for_release() {
     });
 
     // Positive sweep point: the UNheld message for the same peer
-    // dispatches while the hold is up — the dispatcher is demonstrably
+    // dispatches while the hold is up, the dispatcher is demonstrably
     // sweeping, and the held delivery still must not prompt.
     common::wait_until(
         "the unheld message dispatches",
@@ -387,7 +387,7 @@ async fn held_delivery_waits_for_release() {
 
 /// A provider whose lookups park once: the lookup at `park_from`
 /// (1-based) signals and waits for the test's release, so a test can
-/// land moderation deterministically inside the claim window — the
+/// land moderation deterministically inside the claim window, the
 /// first lookup parks before the claim, the second inside the drive's
 /// churn re-check. Only the first eligible lookup parks; later ones
 /// pass through (the release channel is consumed once).
@@ -458,7 +458,7 @@ impl SessionProvider for GateableProvider {
 
 /// C-4 (moderation half): a pause fence that lands AFTER the claim,
 /// while the drive task prepares, must stop the prompt at the dispatch
-/// boundary — the attempt is closed as gated (not canceled) and the
+/// boundary, the attempt is closed as gated (not canceled) and the
 /// intent returns to the queue; once the fence clears, the delivery
 /// dispatches normally. Nothing was lost.
 #[tokio::test]
@@ -535,7 +535,7 @@ async fn pause_landing_after_claim_but_before_the_prompt_gates_the_turn_and_requ
         .unwrap();
     let _ = release_lookup.send(());
 
-    // The turn must NOT have run, and the stop is recorded as gated —
+    // The turn must NOT have run, and the stop is recorded as gated,
     // not canceled.
     common::wait_until("attempt.gated", Duration::from_secs(10), || {
         let store = store.clone();
@@ -566,7 +566,7 @@ async fn pause_landing_after_claim_but_before_the_prompt_gates_the_turn_and_requ
     );
 
     // The intent was requeued: clearing the fence dispatches the SAME
-    // delivery to completion — the gated turn was not lost.
+    // delivery to completion, the gated turn was not lost.
     let fences = store.active_fences(&conversation, "agent").await.unwrap();
     for fence in fences {
         store.clear_fence(&fence.id, "operator").await.unwrap();
@@ -594,7 +594,7 @@ async fn pause_landing_after_claim_but_before_the_prompt_gates_the_turn_and_requ
 }
 
 /// C-4 (cancel half): a cancel that lands after the claim, while the
-/// drive task prepares, stops the turn at the dispatch boundary — the
+/// drive task prepares, stops the turn at the dispatch boundary, the
 /// attempt ends canceled and the prompt is never sent.
 #[tokio::test]
 async fn cancel_landing_after_claim_but_before_the_prompt_stops_the_turn() {

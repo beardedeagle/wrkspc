@@ -1,4 +1,4 @@
-//! wrkspc-mcp — the harness-facing MCP surface.
+//! wrkspc-mcp, the harness-facing MCP surface.
 //!
 //! One server instance is one enrolled peer's surface: stdio serving relies
 //! on server-process ownership (D-3), HTTP serving requires a bearer token

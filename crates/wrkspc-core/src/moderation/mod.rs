@@ -2,7 +2,7 @@
 //! queue, cancel requests, operator guidance, and startup reconciliation.
 //!
 //! Every operation is protocol-agnostic; the dispatcher crate maps these
-//! onto sessions. Fences gate delivery here — in the claim path itself —
+//! onto sessions. Fences gate delivery here (in the claim path itself)
 //! so no caller can bypass moderation.
 
 pub mod cancel;

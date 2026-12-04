@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# wrkspc hub — containerized coordinator image, built from source.
+# wrkspc hub, containerized coordinator image, built from source.
 #
 # Containerized hub deployments are a first-class wrkspc target: the hub
 # role is a passive mTLS acceptor with no harness control, so it packs
@@ -16,7 +16,7 @@
 #   * the operator-managed serial
 #     deny-list (optional)                -> /ops/revoke.txt
 #
-# The runtime stage is distroless: glibc and the CA bundle only — no
+# The runtime stage is distroless: glibc and the CA bundle only, no
 # shell, no package manager, no utilities. There is nothing to exec
 # into; inspect the container with `docker logs` / `docker debug` and
 # monitor the hub's surfaces from the host instead. The lab deployment

@@ -177,7 +177,7 @@ async fn member_checked_events_refuse_non_members() {
     let _ = std::fs::remove_file(path.with_extension("db-shm"));
 }
 
-/// A fence for an unknown conversation or peer reports NotFound — not
+/// A fence for an unknown conversation or peer reports NotFound, not
 /// a bare foreign-key failure surfaced as an internal error.
 #[tokio::test]
 async fn fence_for_unknown_room_or_peer_is_not_found() {

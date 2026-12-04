@@ -67,7 +67,7 @@ async fn alias_can_be_cleared_with_an_explicit_null() {
 }
 
 /// An invalid status must not leave a partial alias mutation,
-/// and an alias-only patch for an unknown peer is a 404 — never a 200.
+/// and an alias-only patch for an unknown peer is a 404, never a 200.
 #[tokio::test]
 async fn peer_patch_validates_before_mutating_and_404s_unknown_targets() {
     let store = Store::open_in_memory("ui-patch-atomic").await.unwrap();
@@ -111,7 +111,7 @@ async fn peer_patch_validates_before_mutating_and_404s_unknown_targets() {
     let _ = ui.shutdown.send(());
 }
 
-/// A room the operator is not a member of cannot be created —
+/// A room the operator is not a member of cannot be created,
 /// every UI post is authored as `operator`, so such a room would
 /// present a composer that can only fail.
 #[tokio::test]

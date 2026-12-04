@@ -37,7 +37,7 @@ async fn accept_commits_message_and_intents() {
 
     // The committed transcript carries the content and sender, the
     // committed routing names the intended recipient, and a queued
-    // intent exists BEFORE any claim — a claim returning some id alone
+    // intent exists BEFORE any claim, a claim returning some id alone
     // proves nothing about what actually committed.
     let transcript = store.list_messages(&conversation).await.unwrap();
     assert_eq!(transcript.len(), 1, "one message committed");
@@ -377,7 +377,7 @@ async fn terminal_state_is_immutable_but_idempotent() {
 /// The node's delivery loop feeds one delivery per recipient under the same
 /// idempotency key, so everyone after the first arrives as a replay. A bare
 /// replay dropped the recipient and its intent, leaving every peer but the
-/// first silently un-dispatched — visible in the UI as a peer that never runs
+/// first silently un-dispatched, visible in the UI as a peer that never runs
 /// and never goes green.
 #[tokio::test]
 async fn replay_raises_the_second_recipients_intent() {
@@ -389,7 +389,7 @@ async fn replay_raises_the_second_recipients_intent() {
         .unwrap();
     // Membership is granted up front (creation-time enrolment), as the
     // hub does: `ensure_conversation` never re-grants membership on an
-    // existing room — the hub snapshot is the authority.
+    // existing room, the hub snapshot is the authority.
     let conversation = store
         .create_conversation(&[&operator, &agent, "claude-2"])
         .await
@@ -544,7 +544,7 @@ async fn mentions_in_prose_deliver_to_the_named_member() {
     assert!(!delivered.contains(&codex));
 }
 
-/// Execution authority is committed at first acceptance — a
+/// Execution authority is committed at first acceptance, a
 /// replay of a mail-only message can never make it executable, and
 /// the stored flag stays honest either way.
 #[tokio::test]
@@ -581,7 +581,7 @@ async fn replay_cannot_upgrade_mail_only_to_executable() {
     );
 }
 
-/// Routing half: a replay must reuse the committed routing —
+/// Routing half: a replay must reuse the committed routing,
 /// re-sending the same key/content after an alias move must not wake
 /// a different peer.
 #[tokio::test]
@@ -632,7 +632,7 @@ async fn replay_reuses_committed_routing_after_an_alias_move() {
     assert!(!delivered.contains(&codex));
 }
 
-/// Ejection is enforced at the committed acceptance boundary —
+/// Ejection is enforced at the committed acceptance boundary,
 /// a booted peer can neither post nor be explicitly addressed, and a
 /// mention never wakes one.
 #[tokio::test]
@@ -1066,7 +1066,7 @@ async fn replay_deduplicates_repeated_peer_ids_in_the_count() {
 
 /// Deleting a conversation after a hub-originated delivery
 /// reported its terminal outcome must not trip the outcome ledger's
-/// foreign key — the room's `hub_outcome_reports` rows go with its
+/// foreign key, the room's `hub_outcome_reports` rows go with its
 /// attempts, and other rooms' ledgers are untouched.
 #[tokio::test]
 async fn delete_conversation_succeeds_after_a_reported_outcome() {
@@ -1078,7 +1078,7 @@ async fn delete_conversation_succeeds_after_a_reported_outcome() {
         .unwrap();
 
     // Each room: an executable message, a claimed attempt that reaches a
-    // terminal state, and an outcome report written to the hub ledger —
+    // terminal state, and an outcome report written to the hub ledger,
     // the normal node-side outcome-reporting lifecycle.
     let mut second_message = None;
     for room in [&conversation, &second] {
@@ -1131,8 +1131,8 @@ async fn delete_conversation_succeeds_after_a_reported_outcome() {
         "the deleted room's membership is gone"
     );
 
-    // The surviving room's attempt — and, via the foreign key, its
-    // ledger row — is untouched and still deletes cleanly.
+    // The surviving room's attempt, and, via the foreign key, its
+    // ledger row, is untouched and still deletes cleanly.
     let err = store
         .claim_intent(second_message.as_deref().expect("second message"), &agent)
         .await
@@ -1149,14 +1149,14 @@ async fn delete_conversation_succeeds_after_a_reported_outcome() {
 
 ///  (canonical precedence): a mention that collides with
 /// another member's alias still routes to the member whose canonical id
-/// matches — once a client holds an id, it must never re-resolve as
+/// matches, once a client holds an id, it must never re-resolve as
 /// somebody else's alias (the resolve_peer_ref contract).
 #[tokio::test]
 async fn mention_resolution_prefers_the_canonical_id_over_an_alias() {
     let store = Store::open_in_memory("mention-id-wins").await.unwrap();
     let (operator, codex, kestrel, conversation) = room(&store).await;
-    // `kestrel` takes the alias `codex` — legal today (the alias setter
-    // does not check collisions) — but @codex must still wake the peer
+    // `kestrel` takes the alias `codex`, legal today (the alias setter
+    // does not check collisions), but @codex must still wake the peer
     // whose id IS codex, not whichever row the query returns first.
     store
         .set_peer_alias(&kestrel, Some("codex"), "operator")
@@ -1194,8 +1194,8 @@ async fn mention_resolution_prefers_the_canonical_id_over_an_alias() {
 }
 
 ///  (ambiguity): a mention matching more than one member's
-/// alias or display name is refused with AmbiguousPeerRef — routing
-/// fails closed instead of guessing by row order — and nothing commits.
+/// alias or display name is refused with AmbiguousPeerRef, routing
+/// fails closed instead of guessing by row order, and nothing commits.
 #[tokio::test]
 async fn ambiguous_mentions_fail_closed() {
     let store = Store::open_in_memory("mention-ambiguous").await.unwrap();
@@ -1263,7 +1263,7 @@ async fn ambiguous_mentions_fail_closed() {
 /// mention-inference at fresh acceptance, and the COMMITTED recipient
 /// set is the only routing record a hub fan-out may read. The hub UI's
 /// operator post must fan out from `message_recipients` after
-/// acceptance — never from its pre-resolution request list, which is
+/// acceptance, never from its pre-resolution request list, which is
 /// empty here and would queue no remote delivery for the woken peer.
 #[tokio::test]
 async fn mention_only_posts_commit_recipients_for_fanout_to_read() {
@@ -1298,7 +1298,7 @@ async fn mention_only_posts_commit_recipients_for_fanout_to_read() {
 }
 
 ///  (store side): an explicitly supplied empty recipient list
-/// is AUTHORITATIVE on the committed-routing path — the body is never
+/// is AUTHORITATIVE on the committed-routing path, the body is never
 /// re-resolved for @mentions, so a node that committed zero recipients
 /// wakes nobody at the hub even when the mention resolves there.
 #[tokio::test]
@@ -1336,7 +1336,7 @@ async fn committed_empty_recipients_stay_empty_at_the_hub() {
     );
 
     // Contrast: the same post through the fresh-caller path DOES resolve
-    // the mention — the mention is hub-resolvable, so the empty routing
+    // the mention, the mention is hub-resolvable, so the empty routing
     // is what held, not a resolution failure.
     let outcome = store
         .accept_message(
@@ -1359,7 +1359,7 @@ async fn committed_empty_recipients_stay_empty_at_the_hub() {
     );
 }
 
-/// The message-level execution flag is authority too — a
+/// The message-level execution flag is authority too, a
 /// replay that omits recipients (or names them without the per-recipient
 /// flag) but sets execution_requested=true must be refused for a
 /// mail-only message, or the caller's fan-out would queue executable
