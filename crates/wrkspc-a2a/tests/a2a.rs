@@ -917,3 +917,34 @@ async fn subscribe_tails_store_transitions_to_terminal() {
         "the stream must end at the terminal task"
     );
 }
+
+/// A message carrying a non-text part is refused loudly at execution
+/// instead of being silently accepted and never routed — the same
+/// surface contract the wire acceptance enforces.
+#[tokio::test]
+async fn executor_refuses_non_text_parts() {
+    let store = wrkspc_core::Store::open_in_memory("a2a-executor-nontext")
+        .await
+        .unwrap();
+    let ctx = ExecutorContext {
+        message: Some(Message::new(Role::User, vec![Part::raw(vec![1, 2, 3])])),
+        task_id: "t1".into(),
+        stored_task: None,
+        context_id: "ctx-a".to_string(),
+        metadata: None,
+        user: None,
+        service_params: Default::default(),
+        tenant: None,
+    };
+    let stream = WrkspcExecutor::new(store).execute(ctx);
+    let events: Vec<_> = futures::StreamExt::collect(stream).await;
+    let error = events
+        .into_iter()
+        .next()
+        .expect("one event")
+        .expect_err("the non-text message must be refused");
+    assert!(
+        error.to_string().contains("text parts"),
+        "the refusal must name the contract: {error}"
+    );
+}

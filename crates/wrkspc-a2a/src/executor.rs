@@ -101,6 +101,34 @@ impl AgentExecutor for WrkspcExecutor {
                 })
                 .sum()
         });
+        // The surface contract is enforced at acceptance: a message
+        // with a non-text part, or a text part declaring a media type
+        // off the contract list, is refused loudly. Silently dropping
+        // those parts leaves the sender believing they arrived; a
+        // refusal tells it. The same contract the node's own wire
+        // acceptance enforces.
+        if let Some(message) = &ctx.message {
+            let contract = crate::server::surface_contract();
+            for part in &message.parts {
+                match &part.content {
+                    a2a::PartContent::Text(_) => {
+                        if let Some(media_type) = part.media_type.as_deref()
+                            && !media_type.is_empty()
+                            && !contract.iter().any(|mode| mode == media_type)
+                        {
+                            let error = A2AError::invalid_request(format!(
+                                "unsupported text media type: {media_type}"
+                            ));
+                            return Box::pin(stream::once(async move { Err(error) }));
+                        }
+                    }
+                    _ => {
+                        let error = A2AError::invalid_request("messages may carry only text parts");
+                        return Box::pin(stream::once(async move { Err(error) }));
+                    }
+                }
+            }
+        }
         tracing::info!(
             task_id = %ctx.task_id,
             parts,
