@@ -45,11 +45,11 @@ uuid = { version = "1", features = ["v4", "v5", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 
 # ACP client: keep the native process and stdio transports explicit.
-agent-client-protocol = { version = "=5.6.1", features = ["process", "stdio"] }
+agent-client-protocol = { version = "=5.7.0", features = ["process", "stdio"] }
 
 # MCP server: 3.12.0 includes the OAuth SSRF and HTTP response-body fixes
 # (RUSTSEC-2026-0457 and RUSTSEC-2026-0462), plus the earlier transport fixes.
-rmcp = "=3.12.0"
+rmcp = "=3.12.1"
 
 # A2A SDK: the three crates are reviewed as one pin set; all three
 # advance deliberately (owner-approved fold of dependabot bumps) and
