@@ -4,7 +4,7 @@
 
 use agent_client_protocol::v1::schema::{
     ContentBlock, McpServer, McpServerStdio, RequestPermissionOutcome, SessionConfigOptionValue,
-    SessionUpdate, SetSessionConfigOptionRequest, StopReason, TextContent,
+    SessionUpdate, SetSessionConfigOptionRequest, SetSessionModeRequest, StopReason, TextContent,
 };
 use std::path::PathBuf;
 use std::time::Instant;
@@ -463,6 +463,45 @@ async fn set_config_option_round_trips() {
         recorded.value,
         SessionConfigOptionValue::value_id("claude-sonnet-4")
     );
+
+    handle.shutdown().await.expect("shutdown");
+    let _ = std::fs::remove_file(&record);
+}
+
+/// session/set_mode round-trips: the exact payload (session id and mode
+/// id) the wire carried is asserted, so a wrong payload cannot slip
+/// past an ack-only check.
+#[tokio::test]
+async fn set_mode_round_trips() {
+    let record = std::env::temp_dir().join(format!("wrkspc-acp-mode-{}.json", std::process::id()));
+    let _ = std::fs::remove_file(&record);
+    let exe = env!("CARGO_BIN_EXE_fake-acp-agent");
+    let (handle, _events) = SessionHandle::spawn(StdioTransport::new(format!(
+        "{exe} --record-mode {}",
+        record.display()
+    )));
+    let session = handle
+        .new_session(PathBuf::from("."))
+        .await
+        .expect("session/new");
+
+    handle
+        .set_mode(session.clone(), "bypassPermissions")
+        .await
+        .expect("set_mode");
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !record.exists() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the fake must record the mode request"
+        );
+        sleep(Duration::from_millis(20)).await;
+    }
+    let json = std::fs::read_to_string(&record).expect("record file written");
+    let recorded: SetSessionModeRequest = serde_json::from_str(&json).expect("record is JSON");
+    assert_eq!(recorded.session_id.to_string(), session);
+    assert_eq!(recorded.mode_id.to_string(), "bypassPermissions");
 
     handle.shutdown().await.expect("shutdown");
     let _ = std::fs::remove_file(&record);

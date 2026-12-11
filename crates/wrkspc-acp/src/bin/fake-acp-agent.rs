@@ -10,6 +10,8 @@
 //! - `session/set_config_option` → acknowledged; with
 //!   `--record-config FILE` the request is written as JSON (the typed
 //!   payload round-trip proof)
+//! - `session/set_mode` → acknowledged; with `--record-mode FILE` the
+//!   request is written as JSON (the mode-selection round-trip proof)
 //! - `session/prompt` → echo chunk + `EndTurn`; trailing content
 //!   `"slow"` delays 1.5 s; `"never"` holds the turn open until
 //!   `session/cancel`; a prompt containing the `--die-on` substring
@@ -35,7 +37,8 @@ use agent_client_protocol::v1::schema::{
     LoadSessionRequest, LoadSessionResponse, NewSessionRequest, NewSessionResponse,
     PermissionOption, PermissionOptionKind, PromptRequest, PromptResponse,
     RequestPermissionRequest, SessionNotification, SessionUpdate, SetSessionConfigOptionRequest,
-    SetSessionConfigOptionResponse, StopReason, TextContent, ToolCallUpdate, ToolCallUpdateFields,
+    SetSessionConfigOptionResponse, SetSessionModeRequest, SetSessionModeResponse, StopReason,
+    TextContent, ToolCallUpdate, ToolCallUpdateFields,
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Agent, Client, Stdio};
@@ -94,6 +97,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let record_config = args
         .windows(2)
         .find(|pair| pair[0] == "--record-config")
+        .map(|pair| pair[1].clone());
+    // --record-mode FILE: write every session/set_mode request here as
+    // JSON (the mode-selection round-trip proof).
+    let record_mode = args
+        .windows(2)
+        .find(|pair| pair[0] == "--record-mode")
         .map(|pair| pair[1].clone());
     // --log-turn FILE: append `start\t<text>` on prompt receipt and
     // `end\t<text>` on turn completion (serialization evidence: the
@@ -196,6 +205,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let _ = std::fs::write(path, json);
                     }
                     responder.respond(SetSessionConfigOptionResponse::new(Vec::new()))
+                }
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .on_receive_request(
+            {
+                let record_mode = record_mode.clone();
+                async move |req: SetSessionModeRequest,
+                            responder: Responder<SetSessionModeResponse>,
+                            _cx: ConnectionTo<Client>| {
+                    // The ack is the whole contract: the fake holds no
+                    // per-session mode state. With --record-mode the
+                    // received request is written as JSON so the test can
+                    // assert the exact payload the wire carried.
+                    if let Some(path) = record_mode.clone()
+                        && let Ok(json) = serde_json::to_string(&req)
+                    {
+                        let _ = std::fs::write(path, json);
+                    }
+                    responder.respond(SetSessionModeResponse::new())
                 }
             },
             agent_client_protocol::on_receive_request!(),
