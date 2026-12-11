@@ -17,7 +17,7 @@ use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
     CancelNotification, ContentBlock, InitializeRequest, McpServer, NewSessionRequest,
     PromptRequest, SessionConfigId, SessionConfigOptionValue, SessionUpdate,
-    SetSessionConfigOptionRequest, StopReason,
+    SetSessionConfigOptionRequest, SetSessionModeRequest, StopReason,
 };
 use std::path::PathBuf;
 use tokio::sync::{mpsc, oneshot};
@@ -46,6 +46,11 @@ enum Command {
         session_id: String,
         config_id: String,
         value: SessionConfigOptionValue,
+        respond: oneshot::Sender<Result<()>>,
+    },
+    SetMode {
+        session_id: String,
+        mode_id: String,
         respond: oneshot::Sender<Result<()>>,
     },
     Cancel {
@@ -279,6 +284,40 @@ impl SessionHandle {
         .await
     }
 
+    /// Sets the session's mode (ACP `session/set_mode`).
+    ///
+    /// Permission modes are adapter vocabulary: the operator pins one
+    /// per binding (e.g. `bypassPermissions` for headless harnesses
+    /// whose mid-turn tool-approval asks have no interactive approver).
+    /// Adapters without the method reject the call, so a binding must
+    /// not carry a mode its adapter cannot honor.
+    ///
+    /// * `session_id`: the target session.
+    /// * `mode_id`: the mode to select (adapter-defined).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AcpError::Protocol`] when the adapter
+    /// rejects the request and [`AcpError::NotRunning`]
+    /// when the session task is gone.
+    pub async fn set_mode(
+        &self,
+        session_id: impl Into<String>,
+        mode_id: impl Into<String>,
+    ) -> Result<()> {
+        let (respond, rx) = oneshot::channel();
+        round_trip(
+            &self.cmd_tx,
+            Command::SetMode {
+                session_id: session_id.into(),
+                mode_id: mode_id.into(),
+                respond,
+            },
+            rx,
+        )
+        .await
+    }
+
     /// Requests cancellation of the session's in-flight turn.
     ///
     /// This is the `session/cancel` notification, it has no response.
@@ -353,6 +392,11 @@ enum Unit {
         session_id: String,
         config_id: String,
         value: SessionConfigOptionValue,
+        respond: oneshot::Sender<Result<()>>,
+    },
+    SetMode {
+        session_id: String,
+        mode_id: String,
         respond: oneshot::Sender<Result<()>>,
     },
 }
@@ -543,6 +587,24 @@ fn dispatch_command(
             );
             true
         }
+        Command::SetMode {
+            session_id,
+            mode_id,
+            respond,
+        } => {
+            submit_unit(
+                connection,
+                done_rx,
+                pending,
+                in_flight,
+                Unit::SetMode {
+                    session_id,
+                    mode_id,
+                    respond,
+                },
+            );
+            true
+        }
         Command::Cancel { session_id } => {
             if let Err(error) = connection.send_notification(CancelNotification::new(session_id)) {
                 tracing::warn!(%error, "session/cancel notification failed");
@@ -558,6 +620,7 @@ fn unit_abandoned(unit: &Unit) -> bool {
         Unit::Prompt { respond, .. } => respond.is_closed(),
         Unit::NewSession { respond, .. } => respond.is_closed(),
         Unit::SetConfig { respond, .. } => respond.is_closed(),
+        Unit::SetMode { respond, .. } => respond.is_closed(),
     }
 }
 
@@ -574,6 +637,9 @@ fn reject_queued_command(command: Command) {
             let _ = respond.send(Err(AcpError::QueueFull));
         }
         Command::SetConfigOption { respond, .. } => {
+            let _ = respond.send(Err(AcpError::QueueFull));
+        }
+        Command::SetMode { respond, .. } => {
             let _ = respond.send(Err(AcpError::QueueFull));
         }
         Command::Cancel { .. } | Command::Shutdown => {}
@@ -600,6 +666,9 @@ fn submit_unit(
                     let _ = respond.send(Err(AcpError::QueueFull));
                 }
                 Unit::SetConfig { respond, .. } => {
+                    let _ = respond.send(Err(AcpError::QueueFull));
+                }
+                Unit::SetMode { respond, .. } => {
                     let _ = respond.send(Err(AcpError::QueueFull));
                 }
             }
@@ -670,6 +739,19 @@ fn start_unit(
                         SessionConfigId::new(config_id),
                         value,
                     ))
+                    .block_task()
+                    .await
+                    .map(|_| ())
+                    .map_err(AcpError::from);
+                let _ = respond.send(outcome);
+            }
+            Unit::SetMode {
+                session_id,
+                mode_id,
+                respond,
+            } => {
+                let outcome = connection
+                    .send_request(SetSessionModeRequest::new(session_id, mode_id))
                     .block_task()
                     .await
                     .map(|_| ())

@@ -35,11 +35,16 @@ mcp_http = true
   `cwd` is the session working directory.
 - Optional per-entry fields: `model` (a model pin applied via ACP
   `session/set_config_option` after `session/new`, only for adapters
-  that honor it) and `mcp_http = true` (serve this peer's wrkspc MCP
-  tools over loopback HTTP and register them with the harness's native
-  MCP config, the agy path). The MCP tools are otherwise injected as
-  a stdio `McpServer` pointing at this binary's `mcp-bridge` subcommand
-  from the session's first turn.
+  that honor it), `permission_mode` (a session mode applied via ACP
+  `session/set_mode` after `session/new`, e.g. `bypassPermissions` for
+  claude-agent-acp; a headless harness whose mid-turn tool approvals
+  have no interactive approver stalls on wrkspc's fail-closed refusal
+  unless its binding selects a mode that does not ask), and
+  `mcp_http = true` (serve this peer's wrkspc MCP tools over loopback
+  HTTP and register them with the harness's native MCP config, the agy
+  path). The MCP tools are otherwise injected as a stdio `McpServer`
+  pointing at this binary's `mcp-bridge` subcommand from the session's
+  first turn.
 - The same peer id cannot bind on two hosts.
 - The command runs with the node's PATH. If the node is supervised by
   launchd, that PATH is the supervisor's, not your shell's, bind an

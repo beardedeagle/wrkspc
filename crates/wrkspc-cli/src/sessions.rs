@@ -35,6 +35,10 @@ pub struct SessionConfig {
     pub cwd: PathBuf,
     /// Optional model pin (D-4b operating policy).
     pub model: Option<String>,
+    /// Optional session mode: applied via ACP `session/set_mode` right
+    /// after `session/new` and any model pin (per-binding operator
+    /// choice, e.g. claude's `bypassPermissions`).
+    pub permission_mode: Option<String>,
     /// Whether the peer's tools are registered via the harness's
     /// native HTTP MCP config (agy) instead of ACP `mcpServers`
     /// injection.
@@ -366,20 +370,29 @@ async fn spawn_session(
         );
         let url = format!("http://{addr}/mcp");
         let bearer_header = format!("Authorization: Bearer {}", token);
-        let status = tokio::process::Command::new("agy")
-            .args([
-                "mcp",
-                "add",
-                "--type",
-                "http",
-                "--header",
-                &bearer_header,
-                &format!("wrkspc-{}", config.peer_id),
-                &url,
-            ])
-            .status()
-            .await
-            .map_err(|e| format!("agy mcp add failed: {e}"))?;
+        let label = format!("wrkspc-{}", config.peer_id);
+        // The bare name first: the OS resolves it against the caller's
+        // PATH (test harnesses inject a fake agy there). Only a
+        // not-found result falls back to the explicit-prefix resolver,
+        // which covers the launchd node whose constrained PATH hides
+        // the operator's home-prefix install. NotFound means nothing
+        // ran, so the retry cannot double-register.
+        let status = match agy_mcp_add(Path::new("agy"), &bearer_header, &label, &url).await {
+            Ok(status) => status,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let resolved = resolve_agy_path(std::env::var_os("HOME").as_deref().map(Path::new));
+                if resolved.as_os_str() == "agy" {
+                    // The resolver found no candidate either: report the
+                    // original error instead of retrying the same name.
+                    return Err(format!("agy mcp add failed: {error}"));
+                }
+                tracing::debug!(path = %resolved.display(), "agy not on PATH; retrying with the resolved path");
+                agy_mcp_add(&resolved, &bearer_header, &label, &url)
+                    .await
+                    .map_err(|e| format!("agy mcp add failed: {e}"))?
+            }
+            Err(error) => return Err(format!("agy mcp add failed: {error}")),
+        };
         if !status.success() {
             // A registration that exits nonzero must not be reported as
             // success: the session would look healthy with no usable
@@ -432,6 +445,13 @@ async fn spawn_session(
             // Same contract: the guard closes the listener on the way out.
             return Err(error);
         }
+        if let Some(mode) = &config.permission_mode
+            && let Err(error) =
+                apply_permission_mode(&handle, &config.peer_id, &session_id, mode).await
+        {
+            // Same contract: the guard closes the listener on the way out.
+            return Err(error);
+        }
         tracing::info!(peer_id = %config.peer_id, %session_id, "session bound (mcp_http)");
         return Ok(PeerSession {
             binding: SessionBinding {
@@ -455,6 +475,9 @@ async fn spawn_session(
         .map_err(|e| format!("session/new for {} failed: {e}", config.peer_id))?;
     if let Some(model) = &config.model {
         pin_model(&handle, &config.peer_id, &session_id, model).await?;
+    }
+    if let Some(mode) = &config.permission_mode {
+        apply_permission_mode(&handle, &config.peer_id, &session_id, mode).await?;
     }
     tracing::info!(peer_id = %config.peer_id, %session_id, "session bound");
     Ok(PeerSession {
@@ -487,6 +510,119 @@ async fn pin_model(
     Ok(())
 }
 
+/// Runs `agy mcp add` (idempotent add-or-update) for the HTTP MCP
+/// registration.
+///
+/// * `program`: the agy executable (bare name or resolved path).
+/// * `header`: the `Authorization` header value.
+/// * `name`: the MCP server name.
+/// * `url`: the loopback endpoint.
+///
+/// # Errors
+///
+/// Returns the spawn's `io::Error` (including `NotFound` when the
+/// program does not exist on the caller's PATH).
+async fn agy_mcp_add(
+    program: &Path,
+    header: &str,
+    name: &str,
+    url: &str,
+) -> std::io::Result<std::process::ExitStatus> {
+    tokio::process::Command::new(program)
+        .args([
+            "mcp", "add", "--type", "http", "--header", header, name, url,
+        ])
+        .status()
+        .await
+}
+
+/// Resolves the `agy` CLI used for harness-native MCP registration when
+/// the bare name is not on the caller's PATH.
+///
+/// The node runs under launchd with a constrained PATH (bindings shim
+/// it for the harness command), so a bare `agy` subprocess fails with
+/// ENOENT even when the CLI is installed in the operator's home prefix.
+/// The home-prefix install is checked first, then the common machine
+/// prefixes, and the bare name is the last resort so a PATH-resolved
+/// `agy` still works.
+///
+/// * `home`: the operator's home directory (the node's `$HOME`).
+///
+/// # Returns
+///
+/// The path to run.
+fn resolve_agy_path(home: Option<&Path>) -> PathBuf {
+    resolve_agy_path_with(home, &["/opt/homebrew/bin", "/usr/local/bin"])
+}
+
+/// Resolution core with injectable prefixes, so the tests can prove
+/// precedence deterministically instead of depending on what is (or is
+/// not) installed on the machine running them.
+///
+/// Only executable candidates qualify: `is_file()` alone would accept a
+/// stale or half-written artifact (a shim that lost its exec bit, a data
+/// file dropped in the bin dir) and let it shadow a working install in
+/// a later prefix, so resolution skips anything that could not actually
+/// be spawned.
+fn resolve_agy_path_with(home: Option<&Path>, prefixes: &[&str]) -> PathBuf {
+    if let Some(home) = home {
+        let local = home.join(".local/bin/agy");
+        if is_executable_file(&local) {
+            return local;
+        }
+    }
+    for prefix in prefixes {
+        let candidate = Path::new(prefix).join("agy");
+        if is_executable_file(&candidate) {
+            return candidate;
+        }
+    }
+    PathBuf::from("agy")
+}
+
+/// Whether `path` is a regular file that could actually be spawned.
+#[cfg(unix)]
+fn is_executable_file(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    path.is_file()
+        && path
+            .metadata()
+            .map(|m| m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+}
+
+/// Windows has no exec bit: any regular file is a spawn candidate (the
+/// shell resolves the association at spawn time), so the file check is
+/// all that applies.
+#[cfg(not(unix))]
+fn is_executable_file(path: &Path) -> bool {
+    path.is_file()
+}
+
+/// Applies the binding's permission mode (operator-set per binding).
+///
+/// A rejected mode selection fails the spawn: running the session in
+/// the adapter's default (asking) mode would stall every mid-turn tool
+/// approval on the client's refusal, so a misconfigured binding must be
+/// visible instead of silently unusable.
+///
+/// # Errors
+///
+/// Returns the failure reason as a string.
+async fn apply_permission_mode(
+    handle: &SessionHandle,
+    peer_id: &str,
+    session_id: &str,
+    mode: &str,
+) -> Result<(), String> {
+    handle
+        .set_mode(session_id, mode)
+        .await
+        .map_err(|e| format!("permission mode for {peer_id} (session {session_id}) failed: {e}"))?;
+    tracing::info!(peer_id = %peer_id, %mode, "permission mode applied");
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -502,6 +638,7 @@ mod tests {
             command: "true".to_string(),
             cwd: PathBuf::from("."),
             model: None,
+            permission_mode: None,
             mcp_http: false,
         }
     }
@@ -587,6 +724,7 @@ mod tests {
                 command,
                 cwd: PathBuf::from("."),
                 model: None,
+                permission_mode: None,
                 mcp_http: false,
             }],
             store.clone(),
@@ -667,6 +805,7 @@ mod tests {
                     command: "true".to_string(),
                     cwd: PathBuf::from("."),
                     model: None,
+                    permission_mode: None,
                     mcp_http: false,
                 },
                 SessionConfig {
@@ -675,6 +814,7 @@ mod tests {
                     command: "sleep 10".to_string(),
                     cwd: PathBuf::from("."),
                     model: None,
+                    permission_mode: None,
                     mcp_http: false,
                 },
             ],
@@ -747,5 +887,82 @@ mod tests {
             "connected",
             "a live cached session stays connected"
         );
+    }
+
+    /// A home-prefix install wins: the resolver returns the operator's
+    /// `~/.local/bin/agy` when it exists, before any machine prefix.
+    #[test]
+    fn agy_resolution_prefers_the_home_prefix() {
+        let dir = std::env::temp_dir().join(format!("wrkspc-agy-home-{}", std::process::id()));
+        let home = dir.join("home");
+        let local = home.join(".local/bin");
+        std::fs::create_dir_all(&local).expect("mkdir");
+        std::fs::write(local.join("agy"), b"#!/bin/sh\n").expect("write");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(local.join("agy"))
+                .expect("stat")
+                .permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(local.join("agy"), perms).expect("chmod");
+        }
+
+        assert_eq!(
+            resolve_agy_path_with(Some(&home), &["/opt/homebrew/bin"]),
+            local.join("agy"),
+            "the home-prefix install must win"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A home-prefix artifact without the exec bit must not shadow a
+    /// working machine-prefix install: resolution skips it and keeps
+    /// looking instead of returning a path that cannot be spawned.
+    #[cfg(unix)]
+    #[test]
+    fn agy_resolution_skips_a_non_executable_home_candidate() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("wrkspc-agy-stale-{}", std::process::id()));
+        let home = dir.join("home");
+        let local = home.join(".local/bin");
+        let prefix = dir.join("prefix");
+        std::fs::create_dir_all(&local).expect("mkdir home");
+        std::fs::create_dir_all(&prefix).expect("mkdir prefix");
+        std::fs::write(local.join("agy"), b"not a program\n").expect("write stale");
+        std::fs::write(prefix.join("agy"), b"#!/bin/sh\n").expect("write prefix");
+        let mut perms = std::fs::metadata(prefix.join("agy"))
+            .expect("stat")
+            .permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(prefix.join("agy"), perms).expect("chmod");
+
+        assert_eq!(
+            resolve_agy_path_with(Some(&home), &[prefix.to_str().expect("utf8")]),
+            prefix.join("agy"),
+            "a non-executable home artifact must not shadow the machine prefix"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// With no candidate installed anywhere, the resolver falls back to
+    /// the bare name so a PATH-resolved `agy` (test harnesses) still
+    /// works.
+    #[test]
+    fn agy_resolution_falls_back_to_the_bare_name() {
+        let dir = std::env::temp_dir().join(format!("wrkspc-agy-none-{}", std::process::id()));
+        let home = dir.join("home");
+        std::fs::create_dir_all(&home).expect("mkdir");
+
+        assert_eq!(
+            resolve_agy_path_with(Some(&home), &[]),
+            PathBuf::from("agy"),
+            "no installed candidate must fall back to the bare name"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

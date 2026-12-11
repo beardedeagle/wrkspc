@@ -33,6 +33,16 @@ pub struct BindingConfig {
     /// binding must not carry a pin they cannot honor.
     #[serde(default)]
     pub model: Option<String>,
+    /// Optional session mode: applied via ACP `session/set_mode` right
+    /// after `session/new` (and after any model pin). Modes are adapter
+    /// vocabulary (e.g. claude-agent-acp's `bypassPermissions`); a
+    /// headless harness whose mid-turn tool approvals have no
+    /// interactive approver stalls on the client's refusal unless its
+    /// binding selects a mode that does not ask. Adapters without the
+    /// method reject the call, the binding must not carry a mode they
+    /// cannot honor.
+    #[serde(default)]
+    pub permission_mode: Option<String>,
     /// Serve this peer's wrkspc MCP tools over loopback HTTP and register
     /// them with the harness's native MCP config (agy path). Adapters
     /// without ACP `mcpServers` injection need this: the tools reach the
@@ -94,6 +104,17 @@ impl BindingsFile {
             {
                 return Err(format!(
                     "binding for peer `{}` has a blank model pin",
+                    binding.peer_id
+                )
+                .into());
+            }
+            if binding
+                .permission_mode
+                .as_deref()
+                .is_some_and(|mode| mode.trim().is_empty())
+            {
+                return Err(format!(
+                    "binding for peer `{}` has a blank permission mode",
                     binding.peer_id
                 )
                 .into());
@@ -168,11 +189,18 @@ harness = "antigravity-acp"
 cwd = "/tmp/project"
 command = "npx -y antigravity-acp@1.2.0"
 model = "gemini-3.6-flash-medium"
+
+[[binding]]
+peer_id = "claude-1"
+harness = "claude-agent-acp"
+cwd = "/tmp/project"
+command = "npx -y @agentclientprotocol/claude-agent-acp@0.100.0"
+permission_mode = "bypassPermissions"
 "#,
         )
         .expect("write");
         let bindings = BindingsFile::load(&path).expect("parse");
-        assert_eq!(bindings.binding.len(), 2);
+        assert_eq!(bindings.binding.len(), 3);
         assert_eq!(bindings.binding[0].peer_id, "codex");
         assert_eq!(bindings.binding[0].harness, "codex-acp");
         assert_eq!(
@@ -183,6 +211,10 @@ model = "gemini-3.6-flash-medium"
         assert_eq!(
             bindings.binding[1].model.as_deref(),
             Some("gemini-3.6-flash-medium")
+        );
+        assert_eq!(
+            bindings.binding[2].permission_mode.as_deref(),
+            Some("bypassPermissions")
         );
         let _ = std::fs::remove_file(&path);
     }
@@ -228,6 +260,25 @@ model = "   "
             "a blank model pin must fail"
         );
         let _ = std::fs::remove_file(&blank_model);
+
+        let blank_mode = dir.join(format!("wrkspc-bindings-mode-{}.toml", std::process::id()));
+        std::fs::write(
+            &blank_mode,
+            r#"
+[[binding]]
+peer_id = "codex"
+harness = "codex-acp"
+cwd = "/tmp/project"
+command = "codex-acp"
+permission_mode = "   "
+"#,
+        )
+        .expect("write");
+        assert!(
+            BindingsFile::load(&blank_mode).is_err(),
+            "a blank permission mode must fail"
+        );
+        let _ = std::fs::remove_file(&blank_mode);
     }
 
     #[test]

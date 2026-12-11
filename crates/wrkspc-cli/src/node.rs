@@ -195,6 +195,7 @@ pub async fn run_node(args: NodeRunArgs) -> Result<(), Box<dyn std::error::Error
             command: binding.command.clone(),
             cwd: binding.cwd.clone(),
             model: binding.model.clone(),
+            permission_mode: binding.permission_mode.clone(),
             mcp_http: binding.mcp_http,
         })
         .collect();
