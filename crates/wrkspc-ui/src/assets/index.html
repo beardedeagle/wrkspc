@@ -236,7 +236,7 @@
   .peer-btn:hover { color: var(--text); background: var(--surface-2); }
   .peer-rename-input { width: 7rem; font-size: 0.78rem; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); border-radius: 4px; padding: 0.05rem 0.3rem; }
 
-  input[type="text"], input[type="password"], textarea {
+  input[type="text"], input[type="password"], input[type="number"], textarea {
     width: 100%;
     background: var(--surface);
     color: var(--text);
@@ -247,11 +247,17 @@
     font-size: 0.85rem;
     resize: vertical;
   }
-  input[type="text"]:focus, textarea:focus {
+  input[type="text"]:focus, input[type="password"]:focus, input[type="number"]:focus, textarea:focus {
     outline: none;
     border-color: var(--accent);
     box-shadow: 0 0 0 2px rgba(68, 147, 248, 0.18);
   }
+  /* Number fields render native (light) stepper controls unless the
+     theme claims them; the modal's recipient-cap field is a plain dark
+     text input, typed values only. */
+  input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
   button {
     background: var(--surface-2);
@@ -461,6 +467,7 @@
   }
   #modal h2 { margin-top: 0; }
   #modal-pick { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.6rem 0; }
+  #modal-extra, #modal-cap { margin-top: 0.45rem; }
   .pick-chip {
     border-radius: 999px; padding: 0.3rem 0.75rem;
     background: var(--surface-2); border: 1px solid var(--border-strong);
