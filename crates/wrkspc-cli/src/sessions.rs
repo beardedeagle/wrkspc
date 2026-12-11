@@ -558,20 +558,45 @@ fn resolve_agy_path(home: Option<&Path>) -> PathBuf {
 /// Resolution core with injectable prefixes, so the tests can prove
 /// precedence deterministically instead of depending on what is (or is
 /// not) installed on the machine running them.
+///
+/// Only executable candidates qualify: `is_file()` alone would accept a
+/// stale or half-written artifact (a shim that lost its exec bit, a data
+/// file dropped in the bin dir) and let it shadow a working install in
+/// a later prefix, so resolution skips anything that could not actually
+/// be spawned.
 fn resolve_agy_path_with(home: Option<&Path>, prefixes: &[&str]) -> PathBuf {
     if let Some(home) = home {
         let local = home.join(".local/bin/agy");
-        if local.is_file() {
+        if is_executable_file(&local) {
             return local;
         }
     }
     for prefix in prefixes {
         let candidate = Path::new(prefix).join("agy");
-        if candidate.is_file() {
+        if is_executable_file(&candidate) {
             return candidate;
         }
     }
     PathBuf::from("agy")
+}
+
+/// Whether `path` is a regular file that could actually be spawned.
+#[cfg(unix)]
+fn is_executable_file(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    path.is_file()
+        && path
+            .metadata()
+            .map(|m| m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+}
+
+/// Windows has no exec bit: any regular file is a spawn candidate (the
+/// shell resolves the association at spawn time), so the file check is
+/// all that applies.
+#[cfg(not(unix))]
+fn is_executable_file(path: &Path) -> bool {
+    path.is_file()
 }
 
 /// Applies the binding's permission mode (operator-set per binding).
@@ -873,11 +898,51 @@ mod tests {
         let local = home.join(".local/bin");
         std::fs::create_dir_all(&local).expect("mkdir");
         std::fs::write(local.join("agy"), b"#!/bin/sh\n").expect("write");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(local.join("agy"))
+                .expect("stat")
+                .permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(local.join("agy"), perms).expect("chmod");
+        }
 
         assert_eq!(
             resolve_agy_path_with(Some(&home), &["/opt/homebrew/bin"]),
             local.join("agy"),
             "the home-prefix install must win"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A home-prefix artifact without the exec bit must not shadow a
+    /// working machine-prefix install: resolution skips it and keeps
+    /// looking instead of returning a path that cannot be spawned.
+    #[cfg(unix)]
+    #[test]
+    fn agy_resolution_skips_a_non_executable_home_candidate() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("wrkspc-agy-stale-{}", std::process::id()));
+        let home = dir.join("home");
+        let local = home.join(".local/bin");
+        let prefix = dir.join("prefix");
+        std::fs::create_dir_all(&local).expect("mkdir home");
+        std::fs::create_dir_all(&prefix).expect("mkdir prefix");
+        std::fs::write(local.join("agy"), b"not a program\n").expect("write stale");
+        std::fs::write(prefix.join("agy"), b"#!/bin/sh\n").expect("write prefix");
+        let mut perms = std::fs::metadata(prefix.join("agy"))
+            .expect("stat")
+            .permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(prefix.join("agy"), perms).expect("chmod");
+
+        assert_eq!(
+            resolve_agy_path_with(Some(&home), &[prefix.to_str().expect("utf8")]),
+            prefix.join("agy"),
+            "a non-executable home artifact must not shadow the machine prefix"
         );
 
         let _ = std::fs::remove_dir_all(&dir);
