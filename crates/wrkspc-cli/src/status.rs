@@ -532,6 +532,7 @@ mod tests {
                 cwd: PathBuf::from("/work"),
                 command: "codex-acp".into(),
                 model: None,
+                permission_mode: None,
                 mcp_http: false,
             }],
         };
@@ -558,6 +559,7 @@ mod tests {
                 cwd: PathBuf::from("/work"),
                 command: "codex-acp".into(),
                 model: None,
+                permission_mode: None,
                 mcp_http: false,
             }],
         };
